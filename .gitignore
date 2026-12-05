@@ -1,0 +1,10 @@
+bin/
+obj/
+dist/
+preview/
+.vs/
+.vscode/
+*.user
+*.suo
+scan*.txt
+audio*.txt
