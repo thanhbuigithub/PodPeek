@@ -2,7 +2,7 @@ using Windows.Media.Control;
 
 namespace PodPeek.Core;
 
-/// <summary>Dừng / phát tiếp nhạc, video đang chạy (Spotify, YouTube trên trình duyệt, ...) qua điều khiển media của Windows.</summary>
+/// <summary>Pauses / resumes the playing music or video (Spotify, YouTube in a browser, ...) through Windows media controls.</summary>
 public sealed class MediaControl
 {
     GlobalSystemMediaTransportControlsSessionManager? _manager;
@@ -25,16 +25,16 @@ public sealed class MediaControl
             {
                 _pausedByUs = true;
                 _pausedAt = DateTimeOffset.Now;
-                Log.Write("Tháo tai: đã dừng phát");
+                Log.Write("Pods removed: paused playback");
             }
         }
         catch (Exception ex)
         {
-            Log.Write($"Không dừng được media: {ex.Message}");
+            Log.Write($"Could not pause media: {ex.Message}");
         }
     }
 
-    /// <summary>Chỉ phát tiếp nếu chính app đã dừng nó, và chưa quá 5 phút.</summary>
+    /// <summary>Resumes only if this app paused it, and no more than 5 minutes ago.</summary>
     public async Task ResumeIfPausedByUsAsync()
     {
         if (!_pausedByUs) return;
@@ -44,11 +44,11 @@ public sealed class MediaControl
         try
         {
             var session = await CurrentAsync();
-            if (session != null && await session.TryPlayAsync()) Log.Write("Đeo lại: đã phát tiếp");
+            if (session != null && await session.TryPlayAsync()) Log.Write("Pods back in: resumed playback");
         }
         catch (Exception ex)
         {
-            Log.Write($"Không phát tiếp được media: {ex.Message}");
+            Log.Write($"Could not resume media: {ex.Message}");
         }
     }
 }

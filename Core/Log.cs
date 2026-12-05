@@ -1,7 +1,7 @@
 using System.IO;
 namespace PodPeek.Core;
 
-/// <summary>Ghi log đơn giản vào %APPDATA%\PodPeek\log.txt.</summary>
+/// <summary>Simple logging to %APPDATA%\PodPeek\log.txt.</summary>
 public static class Log
 {
     static readonly object Gate = new();
@@ -25,7 +25,7 @@ public static class Log
         }
         catch
         {
-            // Log hỏng thì thôi, không làm sập app.
+            // If logging fails, ignore it; never crash the app.
         }
     }
 }

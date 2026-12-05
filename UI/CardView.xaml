@@ -5,9 +5,9 @@
              Width="416"
              FontFamily="{DynamicResource UiFont}"
              UseLayoutRounding="True">
-    <!-- Lề 28px trong suốt quanh thẻ để chừa chỗ cho bóng đổ -->
+    <!-- 28px transparent margin around the card leaves room for the drop shadow -->
     <Grid Margin="28">
-        <!-- Nền + bóng đổ (tách riêng để nội dung chuyển động không phải vẽ lại bóng) -->
+        <!-- Background + shadow (kept separate so animated content does not redraw the shadow) -->
         <Border CornerRadius="30" Background="{DynamicResource CardBrush}">
             <Border.Effect>
                 <DropShadowEffect BlurRadius="44" ShadowDepth="12" Direction="270" Color="Black"
@@ -17,11 +17,11 @@
 
         <Border CornerRadius="30" BorderBrush="{DynamicResource CardBorderBrush}" BorderThickness="1">
             <Grid>
-                <!-- ═══════════ Trang chính ═══════════ -->
+                <!-- ═══════════ Main page ═══════════ -->
                 <StackPanel x:Name="MainPage" Margin="22,18,22,22">
                     <Grid>
                         <Button Style="{StaticResource CircleButton}" HorizontalAlignment="Left" VerticalAlignment="Top"
-                                Command="{Binding ShowSettingsCommand}" ToolTip="Tuỳ chọn">
+                                Command="{Binding ShowSettingsCommand}" ToolTip="{DynamicResource S.Tip.Options}">
                             <StackPanel Orientation="Horizontal">
                                 <Ellipse Width="4" Height="4" Margin="1.3,0" Fill="{DynamicResource GlyphBrush}"/>
                                 <Ellipse Width="4" Height="4" Margin="1.3,0" Fill="{DynamicResource GlyphBrush}"/>
@@ -29,7 +29,7 @@
                             </StackPanel>
                         </Button>
                         <Button Style="{StaticResource CircleButton}" HorizontalAlignment="Right" VerticalAlignment="Top"
-                                Command="{Binding CloseCommand}" ToolTip="Đóng">
+                                Command="{Binding CloseCommand}" ToolTip="{DynamicResource S.Tip.Close}">
                             <Path Data="M0,0 L9,9 M9,0 L0,9" Stroke="{DynamicResource GlyphBrush}" StrokeThickness="2"
                                   StrokeStartLineCap="Round" StrokeEndLineCap="Round"/>
                         </Button>
@@ -47,7 +47,7 @@
                         </StackPanel>
                     </Grid>
 
-                    <!-- Hình minh hoạ: hộp ở giữa, hai tai hai bên -->
+                    <!-- Illustration: case in the middle, one bud on each side -->
                     <Grid x:Name="Hero" Height="156" Margin="0,16,0,0">
                         <Ellipse Width="250" Height="22" VerticalAlignment="Bottom" Opacity="{DynamicResource FloorShadowOpacity}">
                             <Ellipse.Fill>
@@ -92,19 +92,19 @@
                                Visibility="{Binding IsHeadphones, Converter={StaticResource VisibleWhen}}"/>
                     </Grid>
 
-                    <!-- Pin -->
+                    <!-- Battery -->
                     <UniformGrid Rows="1" Margin="0,16,0,0"
                                  Visibility="{Binding HasBattery, Converter={StaticResource VisibleWhen}}">
-                        <ui:BatteryRing x:Name="LeftRing" Label="Trái" Icon="{StaticResource Art.Earbud}" MirrorIcon="True"
+                        <ui:BatteryRing x:Name="LeftRing" Label="{DynamicResource S.Battery.Left}" Icon="{StaticResource Art.Earbud}" MirrorIcon="True"
                                         Value="{Binding LeftBattery}" IsCharging="{Binding LeftCharging}"
                                         Visibility="{Binding IsEarbuds, Converter={StaticResource VisibleWhen}}"/>
-                        <ui:BatteryRing x:Name="RightRing" Label="Phải" Icon="{StaticResource Art.Earbud}"
+                        <ui:BatteryRing x:Name="RightRing" Label="{DynamicResource S.Battery.Right}" Icon="{StaticResource Art.Earbud}"
                                         Value="{Binding RightBattery}" IsCharging="{Binding RightCharging}"
                                         Visibility="{Binding IsEarbuds, Converter={StaticResource VisibleWhen}}"/>
-                        <ui:BatteryRing x:Name="CaseRing" Label="Hộp sạc" Icon="{StaticResource Art.Case}"
+                        <ui:BatteryRing x:Name="CaseRing" Label="{DynamicResource S.Battery.Case}" Icon="{StaticResource Art.Case}"
                                         Value="{Binding CaseBattery}" IsCharging="{Binding CaseCharging}"
                                         Visibility="{Binding IsEarbuds, Converter={StaticResource VisibleWhen}}"/>
-                        <ui:BatteryRing x:Name="SingleRing" Label="Pin" Icon="{StaticResource Art.Headphones}"
+                        <ui:BatteryRing x:Name="SingleRing" Label="{DynamicResource S.Battery.Single}" Icon="{StaticResource Art.Headphones}"
                                         Value="{Binding SingleBattery}" IsCharging="{Binding SingleCharging}"
                                         Visibility="{Binding IsHeadphones, Converter={StaticResource VisibleWhen}}"/>
                     </UniformGrid>
@@ -143,39 +143,53 @@
                                Visibility="{Binding Notice, Converter={StaticResource VisibleWhen}}"/>
                 </StackPanel>
 
-                <!-- ═══════════ Trang tuỳ chọn ═══════════ -->
+                <!-- ═══════════ Options page ═══════════ -->
                 <StackPanel x:Name="SettingsPage" Margin="22,18,22,22" Visibility="Collapsed">
                     <Grid>
                         <Button Style="{StaticResource CircleButton}" HorizontalAlignment="Left"
-                                Command="{Binding BackCommand}" ToolTip="Quay lại">
+                                Command="{Binding BackCommand}" ToolTip="{DynamicResource S.Tip.Back}">
                             <Path Data="M6,0 L0,6 L6,12" Margin="-2,0,0,0" Stroke="{DynamicResource GlyphBrush}"
                                   StrokeThickness="2" StrokeStartLineCap="Round" StrokeEndLineCap="Round"
                                   StrokeLineJoin="Round"/>
                         </Button>
-                        <TextBlock Text="Tuỳ chọn" FontSize="17" FontWeight="SemiBold" HorizontalAlignment="Center"
+                        <TextBlock Text="{DynamicResource S.Options.Title}" FontSize="17" FontWeight="SemiBold" HorizontalAlignment="Center"
                                    VerticalAlignment="Center" Foreground="{DynamicResource TextBrush}"/>
                     </Grid>
 
                     <Border Style="{StaticResource Group}" Margin="0,18,0,0">
                         <StackPanel>
-                            <ui:SwitchToggle Style="{StaticResource SwitchRow}" Content="Hiện bảng khi mở nắp hộp"
+                            <ui:SwitchToggle Style="{StaticResource SwitchRow}" Content="{DynamicResource S.Options.PopupOnLidOpen}"
                                              IsChecked="{Binding PopupOnLidOpen}"/>
                             <Rectangle Style="{StaticResource RowSeparator}"/>
-                            <ui:SwitchToggle Style="{StaticResource SwitchRow}" Content="Mở nắp là tự kết nối"
+                            <ui:SwitchToggle Style="{StaticResource SwitchRow}" Content="{DynamicResource S.Options.AutoConnect}"
                                              IsChecked="{Binding AutoConnectOnLidOpen}"/>
                             <Rectangle Style="{StaticResource RowSeparator}"/>
-                            <ui:SwitchToggle Style="{StaticResource SwitchRow}" Content="Tự chuyển âm thanh sang tai nghe"
+                            <ui:SwitchToggle Style="{StaticResource SwitchRow}" Content="{DynamicResource S.Options.AutoSwitch}"
                                              IsChecked="{Binding AutoSwitchOutput}"/>
                             <Rectangle Style="{StaticResource RowSeparator}"/>
-                            <ui:SwitchToggle Style="{StaticResource SwitchRow}" Content="Tháo tai thì dừng nhạc (thử nghiệm)"
+                            <ui:SwitchToggle Style="{StaticResource SwitchRow}" Content="{DynamicResource S.Options.PauseOnRemoval}"
                                              IsChecked="{Binding PauseOnEarRemoval}"/>
                             <Rectangle Style="{StaticResource RowSeparator}"/>
-                            <ui:SwitchToggle Style="{StaticResource SwitchRow}" Content="Khởi động cùng Windows"
+                            <ui:SwitchToggle Style="{StaticResource SwitchRow}" Content="{DynamicResource S.Options.StartWithWindows}"
                                              IsChecked="{Binding StartWithWindows}"/>
+                            <Rectangle Style="{StaticResource RowSeparator}"/>
+                            <!-- Language: each option is written in its own language, like iOS -->
+                            <DockPanel Margin="14,7">
+                                <Border DockPanel.Dock="Right" Style="{StaticResource SegmentTrack}" VerticalAlignment="Center">
+                                    <UniformGrid Rows="1">
+                                        <RadioButton Style="{StaticResource SegmentButton}" GroupName="Language"
+                                                     Content="English" IsChecked="{Binding IsEnglish}"/>
+                                        <RadioButton Style="{StaticResource SegmentButton}" GroupName="Language"
+                                                     Content="Tiếng Việt" IsChecked="{Binding IsVietnamese}"/>
+                                    </UniformGrid>
+                                </Border>
+                                <TextBlock Text="{DynamicResource S.Options.Language}" FontSize="14" VerticalAlignment="Center"
+                                           Foreground="{DynamicResource TextBrush}"/>
+                            </DockPanel>
                         </StackPanel>
                     </Border>
 
-                    <TextBlock Style="{StaticResource SectionHeader}" Text="TAI NGHE ĐÃ GHÉP"/>
+                    <TextBlock Style="{StaticResource SectionHeader}" Text="{DynamicResource S.Options.PairedHeader}"/>
                     <Border Style="{StaticResource Group}">
                         <Grid>
                             <ItemsControl ItemsSource="{Binding PairedDevices}">
@@ -195,7 +209,7 @@
                                     </DataTemplate>
                                 </ItemsControl.ItemTemplate>
                             </ItemsControl>
-                            <TextBlock Text="Chưa có tai nghe nào được ghép" Margin="14,11" FontSize="14"
+                            <TextBlock Text="{DynamicResource S.Options.NoPaired}" Margin="14,11" FontSize="14"
                                        Foreground="{DynamicResource SecondaryTextBrush}"
                                        Visibility="{Binding HasPairedDevices, Converter={StaticResource HiddenWhen}}"/>
                         </Grid>
@@ -203,13 +217,13 @@
 
                     <Border Style="{StaticResource Group}" Margin="0,18,0,0">
                         <StackPanel>
-                            <Button Style="{StaticResource RowButton}" Content="Mở Cài đặt Bluetooth"
+                            <Button Style="{StaticResource RowButton}" Content="{DynamicResource S.Options.BluetoothSettings}"
                                     Foreground="{DynamicResource AccentBrush}" Command="{Binding OpenBluetoothSettingsCommand}"/>
                             <Rectangle Style="{StaticResource RowSeparator}"/>
-                            <Button Style="{StaticResource RowButton}" Content="Mở thư mục cấu hình"
+                            <Button Style="{StaticResource RowButton}" Content="{DynamicResource S.Options.ConfigFolder}"
                                     Foreground="{DynamicResource AccentBrush}" Command="{Binding OpenConfigCommand}"/>
                             <Rectangle Style="{StaticResource RowSeparator}"/>
-                            <Button Style="{StaticResource RowButton}" Content="Thoát PodPeek"
+                            <Button Style="{StaticResource RowButton}" Content="{DynamicResource S.Options.Quit}"
                                     Foreground="{DynamicResource RedBrush}" Command="{Binding QuitCommand}"/>
                         </StackPanel>
                     </Border>

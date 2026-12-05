@@ -1,0 +1,47 @@
+<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                    xmlns:sys="clr-namespace:System;assembly=System.Runtime">
+    <!-- English UI text. Every key here must also exist in vi.xaml. -->
+
+    <!-- Card -->
+    <sys:String x:Key="S.Status.NotPaired">Not paired with this PC</sys:String>
+    <sys:String x:Key="S.Status.Disconnected">Not connected</sys:String>
+    <sys:String x:Key="S.Status.Connecting">Connecting…</sys:String>
+    <sys:String x:Key="S.Status.Connected">Connected</sys:String>
+    <sys:String x:Key="S.Status.Disconnecting">Disconnecting…</sys:String>
+
+    <sys:String x:Key="S.Button.Pair">Pair</sys:String>
+    <sys:String x:Key="S.Button.Connect">Connect</sys:String>
+    <sys:String x:Key="S.Button.Connecting">Connecting…</sys:String>
+    <sys:String x:Key="S.Button.Disconnect">Disconnect</sys:String>
+    <sys:String x:Key="S.Button.Disconnecting">Disconnecting…</sys:String>
+
+    <sys:String x:Key="S.Hint.Pair">Put your AirPods in pairing mode (case light flashing white), then click Pair to open Bluetooth settings.</sys:String>
+    <sys:String x:Key="S.Hint.OpenCase">Open the case near your PC to see the battery.</sys:String>
+
+    <sys:String x:Key="S.Notice.NoEndpoint">Couldn't find the headset's audio device. Try Bluetooth settings.</sys:String>
+    <sys:String x:Key="S.Notice.NoResponse">The headset didn't respond. Open the case near your PC and try again.</sys:String>
+
+    <sys:String x:Key="S.Battery.Left">Left</sys:String>
+    <sys:String x:Key="S.Battery.Right">Right</sys:String>
+    <sys:String x:Key="S.Battery.Case">Case</sys:String>
+    <sys:String x:Key="S.Battery.Single">Battery</sys:String>
+
+    <sys:String x:Key="S.Tip.Options">Options</sys:String>
+    <sys:String x:Key="S.Tip.Close">Close</sys:String>
+    <sys:String x:Key="S.Tip.Back">Back</sys:String>
+
+    <!-- Options page -->
+    <sys:String x:Key="S.Options.Title">Options</sys:String>
+    <sys:String x:Key="S.Options.PopupOnLidOpen">Show card when the case opens</sys:String>
+    <sys:String x:Key="S.Options.AutoConnect">Connect when the case opens</sys:String>
+    <sys:String x:Key="S.Options.AutoSwitch">Switch audio to the headset</sys:String>
+    <sys:String x:Key="S.Options.PauseOnRemoval">Pause on earbud removal (beta)</sys:String>
+    <sys:String x:Key="S.Options.StartWithWindows">Start with Windows</sys:String>
+    <sys:String x:Key="S.Options.Language">Language</sys:String>
+    <sys:String x:Key="S.Options.PairedHeader">PAIRED HEADSETS</sys:String>
+    <sys:String x:Key="S.Options.NoPaired">No headsets paired yet</sys:String>
+    <sys:String x:Key="S.Options.BluetoothSettings">Open Bluetooth settings</sys:String>
+    <sys:String x:Key="S.Options.ConfigFolder">Open settings folder</sys:String>
+    <sys:String x:Key="S.Options.Quit">Quit PodPeek</sys:String>
+</ResourceDictionary>

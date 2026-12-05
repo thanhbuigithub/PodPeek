@@ -11,17 +11,17 @@
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <RootNamespace>PodPeek</RootNamespace>
     <AssemblyName>PodPeek</AssemblyName>
-    <Version>0.1.1</Version>
+    <Version>0.2.0</Version>
     <ApplicationIcon>Assets\PodPeek.ico</ApplicationIcon>
     <Product>PodPeek</Product>
     <Description>iPhone-style AirPods popup for Windows</Description>
     <Authors>thanhbc</Authors>
     <Copyright>Copyright (c) 2026 thanhbc</Copyright>
-    <!-- WFAC010: cảnh báo của WinForms về DPI trong manifest; app này là WPF nên giữ manifest -->
+    <!-- WFAC010: WinForms warns about DPI settings in the manifest; this is a WPF app, so the manifest stays -->
     <NoWarn>$(NoWarn);WFAC010</NoWarn>
   </PropertyGroup>
 
-  <!-- Chỉ dùng WinForms cho icon ở khay hệ thống; bỏ using ngầm định để không đụng tên với WPF -->
+  <!-- WinForms is only used for the tray icon; drop its implicit usings so names do not clash with WPF -->
   <ItemGroup>
     <Using Remove="System.Windows.Forms" />
     <Using Remove="System.Drawing" />

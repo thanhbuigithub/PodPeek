@@ -11,7 +11,7 @@ public enum LinkState { NotPaired, Disconnected, Connecting, Connected, Disconne
 
 public sealed record DeviceChoice(string Name, bool IsSelected);
 
-/// <summary>Toàn bộ dữ liệu mà bảng popup hiển thị. Muốn đổi chữ trên giao diện thì sửa ở đây.</summary>
+/// <summary>Everything the popup card shows. UI text itself lives in Lang/en.xaml and Lang/vi.xaml.</summary>
 public sealed class PodViewModel : INotifyPropertyChanged
 {
     readonly AppSettings _settings;
@@ -35,9 +35,11 @@ public sealed class PodViewModel : INotifyPropertyChanged
         OpenBluetoothSettingsCommand = new RelayCommand(_ => OpenBluetoothSettingsRequested?.Invoke());
         OpenConfigCommand = new RelayCommand(_ => OpenConfigRequested?.Invoke());
         QuitCommand = new RelayCommand(_ => QuitRequested?.Invoke());
+        Loc.Changed += () => RaiseMany(nameof(Subtitle), nameof(PrimaryText), nameof(HintText),
+                                       nameof(IsEnglish), nameof(IsVietnamese));
     }
 
-    // ── Sự kiện để App xử lý ──
+    // ── Events handled by App ──
     public event Action? PrimaryRequested;
     public event Action? CloseRequested;
     public event Action<string>? DeviceSelected;
@@ -55,7 +57,7 @@ public sealed class PodViewModel : INotifyPropertyChanged
     public ICommand OpenConfigCommand { get; }
     public ICommand QuitCommand { get; }
 
-    // ── Trạng thái ──
+    // ── State ──
     public string? DeviceName
     {
         get => _deviceName;
@@ -87,7 +89,7 @@ public sealed class PodViewModel : INotifyPropertyChanged
 
     public bool ShowSettings { get => _showSettings; set => Set(ref _showSettings, value); }
 
-    /// <summary>Thông báo ngắn dưới nút (lỗi, gợi ý). Rỗng = ẩn.</summary>
+    /// <summary>Short message under the button (error, tip). Empty = hidden.</summary>
     public string Notice { get => _notice; set => Set(ref _notice, value); }
 
     public ObservableCollection<DeviceChoice> PairedDevices { get; } = new();
@@ -102,38 +104,35 @@ public sealed class PodViewModel : INotifyPropertyChanged
 
     public bool HasPairedDevices => PairedDevices.Count > 0;
 
-    // ── Chữ hiển thị ──
+    // ── Text ──
     public string Title => !string.IsNullOrWhiteSpace(DeviceName) ? DeviceName! : Pods?.Model.Name ?? "AirPods";
 
-    public string Subtitle => Link switch
+    public string Subtitle => Loc.T(Link switch
     {
-        LinkState.NotPaired => "Chưa ghép với máy này",
-        LinkState.Disconnected => "Chưa kết nối",
-        LinkState.Connecting => "Đang kết nối…",
-        LinkState.Connected => "Đã kết nối",
-        LinkState.Disconnecting => "Đang ngắt kết nối…",
-        _ => "",
-    };
+        LinkState.NotPaired => "S.Status.NotPaired",
+        LinkState.Disconnected => "S.Status.Disconnected",
+        LinkState.Connecting => "S.Status.Connecting",
+        LinkState.Connected => "S.Status.Connected",
+        _ => "S.Status.Disconnecting",
+    });
 
-    public string PrimaryText => Link switch
+    public string PrimaryText => Loc.T(Link switch
     {
-        LinkState.NotPaired => "Ghép đôi",
-        LinkState.Disconnected => "Kết nối",
-        LinkState.Connecting => "Đang kết nối…",
-        LinkState.Connected => "Ngắt kết nối",
-        LinkState.Disconnecting => "Đang ngắt…",
-        _ => "",
-    };
+        LinkState.NotPaired => "S.Button.Pair",
+        LinkState.Disconnected => "S.Button.Connect",
+        LinkState.Connecting => "S.Button.Connecting",
+        LinkState.Connected => "S.Button.Disconnect",
+        _ => "S.Button.Disconnecting",
+    });
 
-    public string HintText => Link == LinkState.NotPaired
-        ? "Đưa AirPods vào chế độ ghép đôi (đèn hộp nháy trắng), rồi bấm Ghép đôi để mở Cài đặt Bluetooth."
-        : Pods is null ? "Mở nắp hộp gần máy để xem pin." : "";
+    public string HintText => Link == LinkState.NotPaired ? Loc.T("S.Hint.Pair")
+        : Pods is null ? Loc.T("S.Hint.OpenCase") : "";
 
     public bool PrimaryIsAccent => Link is LinkState.NotPaired or LinkState.Disconnected or LinkState.Connecting;
     public bool IsBusy => Link is LinkState.Connecting or LinkState.Disconnecting;
     public bool IsConnected => Link == LinkState.Connected;
 
-    // ── Pin ──
+    // ── Battery ──
     public bool HasBattery => Pods is not null;
     public bool IsHeadphones => Pods?.Model.Kind == PodKind.Headphones;
     public bool IsEarbuds => !IsHeadphones;
@@ -146,7 +145,7 @@ public sealed class PodViewModel : INotifyPropertyChanged
     public bool CaseCharging => Pods?.CaseCharging ?? false;
     public bool SingleCharging => Pods?.LeftCharging ?? false;
 
-    // ── Tuỳ chọn (ghi thẳng vào settings.json) ──
+    // ── Options (written straight to settings.json) ──
     public bool PopupOnLidOpen
     {
         get => _settings.PopupOnLidOpen;
@@ -175,6 +174,27 @@ public sealed class PodViewModel : INotifyPropertyChanged
     {
         get => _persist && StartupRegistration.IsEnabled;
         set { if (_persist) StartupRegistration.Set(value); Raise(); }
+    }
+
+    // Two radio buttons bind to these; the one being unchecked sends false, which is ignored.
+    public bool IsEnglish
+    {
+        get => Loc.Current == AppLanguage.English;
+        set { if (value) SetLanguage(AppLanguage.English); }
+    }
+
+    public bool IsVietnamese
+    {
+        get => Loc.Current == AppLanguage.Vietnamese;
+        set { if (value) SetLanguage(AppLanguage.Vietnamese); }
+    }
+
+    void SetLanguage(AppLanguage language)
+    {
+        if (Loc.Current == language && _settings.Language == language) return;
+        _settings.Language = language;
+        if (_persist) _settings.Save();
+        Loc.Apply(language);
     }
 
     void SaveSettings([CallerMemberName] string? name = null)

@@ -5,8 +5,10 @@
     <Application.Resources>
         <ResourceDictionary>
             <ResourceDictionary.MergedDictionaries>
-                <!-- Vị trí 0 luôn là bộ màu; ThemeManager thay nó khi đổi sáng / tối -->
+                <!-- Slot 0 is always the color theme; ThemeManager swaps it for light / dark -->
                 <ResourceDictionary Source="Themes/Dark.xaml"/>
+                <!-- Slot 1 is always the UI language; Loc swaps it for English / Vietnamese -->
+                <ResourceDictionary Source="Lang/en.xaml"/>
                 <ResourceDictionary Source="Art/PodArt.xaml"/>
                 <ResourceDictionary Source="Themes/Controls.xaml"/>
             </ResourceDictionary.MergedDictionaries>

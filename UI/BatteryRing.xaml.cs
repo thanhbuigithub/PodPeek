@@ -8,7 +8,7 @@ namespace PodPeek.UI;
 
 public partial class BatteryRing : UserControl
 {
-    /// <summary>Tắt hiệu ứng chạy vòng (dùng khi xuất ảnh xem trước).</summary>
+    /// <summary>Turns off the ring animation (used when exporting preview images).</summary>
     public static bool AnimationsEnabled { get; set; } = true;
 
     const double RingSize = 66, Thickness = 5;
@@ -45,7 +45,7 @@ public partial class BatteryRing : UserControl
 
     double Progress => (double)GetValue(ProgressProperty);
 
-    /// <summary>Chạy lại hiệu ứng vòng từ 0 (gọi khi bảng vừa hiện).</summary>
+    /// <summary>Replays the ring animation from 0 (call when the popup has just appeared).</summary>
     public void Replay()
     {
         if (Value is null || !AnimationsEnabled) return;
@@ -81,7 +81,7 @@ public partial class BatteryRing : UserControl
         PercentText.Text = Value is int v ? $"{v}%" : "—";
         Bolt.Visibility = IsCharging && Value is not null ? Visibility.Visible : Visibility.Collapsed;
 
-        // Sạc: xanh lá. Pin yếu (≤ 20%): đỏ. Còn lại: xanh lá.
+        // Charging: green. Low battery (<= 20%): red. Otherwise: green.
         string brushKey = !IsCharging && Value is <= 20 ? "RedBrush" : "GreenBrush";
         ArcPath.SetResourceReference(Shape.StrokeProperty, brushKey);
         IconImage.Opacity = Value is null ? 0.45 : 1;

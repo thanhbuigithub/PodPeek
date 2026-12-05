@@ -10,10 +10,10 @@ using PodPeek.UI;
 namespace PodPeek;
 
 /// <summary>
-/// Công cụ cho lập trình viên (chạy xong tự thoát):
-///   PodPeek.exe --render [thư mục]          xuất ảnh PNG các trạng thái của bảng
-///   PodPeek.exe --scan [giây] [file.txt]    ghi lại mọi gói BLE của tai nghe Apple quanh máy
-///   PodPeek.exe --audio [file.txt]          liệt kê thiết bị âm thanh Bluetooth và xem có kết nối được không
+/// Developer tools (the app exits when done):
+///   PodPeek.exe --render [folder]          export PNG screenshots of the card, in English (en\) and Vietnamese (vi\)
+///   PodPeek.exe --scan [seconds] [file]    log every BLE advertisement from Apple headsets nearby
+///   PodPeek.exe --audio [file]             list Bluetooth audio endpoints and whether they can be controlled
 /// </summary>
 public static class DevTools
 {
@@ -36,7 +36,7 @@ public static class DevTools
         }
         catch (Exception ex)
         {
-            Log.Write($"DevTools {args[0]} lỗi: {ex}");
+            Log.Write($"DevTools {args[0]} failed: {ex}");
             Directory.CreateDirectory(Log.Folder);
             File.WriteAllText(System.IO.Path.Combine(Log.Folder, "devtools-error.txt"), ex.ToString());
         }
@@ -46,7 +46,6 @@ public static class DevTools
 
     static async Task RenderAsync(string folder)
     {
-        Directory.CreateDirectory(folder);
         BatteryRing.AnimationsEnabled = false;
         SwitchToggle.AnimationsEnabled = false;
 
@@ -56,38 +55,50 @@ public static class DevTools
 
         var scenes = new (string File, bool Dark, string? Name, LinkState Link, PodStatus? Pods, bool Settings)[]
         {
-            ("1-toi-da-ket-noi", true, "AirPods Pro", LinkState.Connected,
+            ("1-dark-connected", true, "AirPods Pro", LinkState.Connected,
                 new PodStatus { Model = pro2, Left = 80, Right = 70, Case = 50, Time = now }, false),
-            ("2-toi-mo-nap", true, "AirPods Pro", LinkState.Disconnected,
+            ("2-dark-case-open", true, "AirPods Pro", LinkState.Disconnected,
                 new PodStatus { Model = pro2, Left = 100, Right = 90, Case = 40, LeftCharging = true, RightCharging = true, CaseCharging = true, Time = now }, false),
-            ("3-toi-chua-ghep", true, null, LinkState.NotPaired,
+            ("3-dark-not-paired", true, null, LinkState.NotPaired,
                 new PodStatus { Model = pro2, Left = 90, Right = 90, Case = 60, Time = now }, false),
-            ("4-sang-pin-yeu", false, "AirPods Pro", LinkState.Connected,
+            ("4-light-low-battery", false, "AirPods Pro", LinkState.Connected,
                 new PodStatus { Model = pro2, Left = 20, Right = 10, Case = 70, Time = now }, false),
-            ("5-toi-tuy-chon", true, "AirPods Pro", LinkState.Connected, null, true),
-            ("6-toi-tai-chup", true, "AirPods Max", LinkState.Connecting,
+            ("5-dark-options", true, "AirPods Pro", LinkState.Connected, null, true),
+            ("6-dark-headphones", true, "AirPods Max", LinkState.Connecting,
                 new PodStatus { Model = max, Single = 60, Time = now }, false),
         };
 
-        var images = new List<BitmapSource>();
-        foreach (var scene in scenes)
+        foreach (var (language, sub, speaker) in new[]
+                 {
+                     (AppLanguage.English, "en", "Living Room Speaker"),
+                     (AppLanguage.Vietnamese, "vi", "Loa phòng khách"),
+                 })
         {
-            ThemeManager.Apply(scene.Dark);
-            var vm = new PodViewModel(new AppSettings { AutoSwitchOutput = true, PopupOnLidOpen = true }, persist: false)
+            Loc.Apply(language);
+            string dir = System.IO.Path.Combine(folder, sub);
+            Directory.CreateDirectory(dir);
+
+            var images = new List<BitmapSource>();
+            foreach (var scene in scenes)
             {
-                DeviceName = scene.Name,
-                Link = scene.Link,
-                Pods = scene.Pods,
-            };
-            vm.SetPairedDevices(new[] { "AirPods Pro", "Loa phòng khách" }, "AirPods Pro");
-            vm.ShowSettings = scene.Settings;
+                ThemeManager.Apply(scene.Dark);
+                var vm = new PodViewModel(new AppSettings { AutoSwitchOutput = true, PopupOnLidOpen = true, Language = language },
+                                          persist: false)
+                {
+                    DeviceName = scene.Name,
+                    Link = scene.Link,
+                    Pods = scene.Pods,
+                };
+                vm.SetPairedDevices(new[] { "AirPods Pro", speaker }, "AirPods Pro");
+                vm.ShowSettings = scene.Settings;
 
-            var image = await RenderCardAsync(vm, scene.Dark);
-            SavePng(image, System.IO.Path.Combine(folder, scene.File + ".png"));
-            images.Add(image);
+                var image = await RenderCardAsync(vm, scene.Dark);
+                SavePng(image, System.IO.Path.Combine(dir, scene.File + ".png"));
+                images.Add(image);
+            }
+
+            SavePng(ContactSheet(images, columns: 3), System.IO.Path.Combine(dir, "overview.png"));
         }
-
-        SavePng(ContactSheet(images, columns: 3), System.IO.Path.Combine(folder, "tong-hop.png"));
     }
 
     static async Task<BitmapSource> RenderCardAsync(PodViewModel vm, bool dark)
@@ -104,7 +115,7 @@ public static class DevTools
         const double scale = 2;
         var bitmap = new RenderTargetBitmap((int)(w * scale), (int)(h * scale), 96 * scale, 96 * scale, PixelFormats.Pbgra32);
 
-        // Nền giả làm hình nền desktop để thấy rõ bóng đổ.
+        // Fake desktop wallpaper behind the card so the shadow is visible.
         var backdrop = new DrawingVisual();
         using (var dc = backdrop.RenderOpen())
         {
@@ -163,10 +174,10 @@ public static class DevTools
         };
         scanner.RawSeen += s =>
         {
-            string line = $"{s.Time:HH:mm:ss.fff}  {s.Rssi,4} dBm  {s.Model.Name,-22} 0x{s.Model.Id:X4}  T={Pct(s.Left),-4} P={Pct(s.Right),-4} Hộp={Pct(s.Case),-4}"
-                        + $"  sạc={Flags(s.LeftCharging, s.RightCharging, s.CaseCharging),-3}  đeo={Flags(s.LeftInEar, s.RightInEar, false),-2}"
-                        + $"  trong-hộp={(s.AnyInCase ? "có  " : "không")}  bit-nắp={(s.LidOpen ? "mở " : "đóng")}"
-                        + $"  => mở-nắp={(s.CaseLidOpen ? "CÓ" : "không")}  raw={s.RawHex}";
+            string line = $"{s.Time:HH:mm:ss.fff}  {s.Rssi,4} dBm  {s.Model.Name,-24} 0x{s.Model.Id:X4}  L={Pct(s.Left),-4} R={Pct(s.Right),-4} case={Pct(s.Case),-4}"
+                        + $"  charging={Flags(s.LeftCharging, s.RightCharging, s.CaseCharging),-3}  in-ear={Flags(s.LeftInEar, s.RightInEar, false),-2}"
+                        + $"  in-case={(s.AnyInCase ? "yes" : "no ")}  lid-bit={(s.LidOpen ? "open  " : "closed")}"
+                        + $"  => case-open={(s.CaseLidOpen ? "YES" : "no ")}  raw={s.RawHex}";
             lock (lines) lines.Add(line);
         };
 
@@ -177,7 +188,7 @@ public static class DevTools
 
         var output = new List<string>
         {
-            $"Quét {seconds} giây · trạng thái: {status} · {total} gói BLE · {apple} gói Apple · {lines.Count} gói tai nghe",
+            $"Scanned {seconds} s · watcher: {status} · {total} BLE packets · {apple} from Apple · {lines.Count} from headsets",
             "",
         };
         lock (lines) output.AddRange(lines);
@@ -186,26 +197,26 @@ public static class DevTools
 
     static string Pct(int? v) => v is int x ? $"{x}%" : "—";
 
-    static string Flags(bool l, bool r, bool c) => (l ? "T" : "") + (r ? "P" : "") + (c ? "H" : "");
+    static string Flags(bool l, bool r, bool c) => (l ? "L" : "") + (r ? "R" : "") + (c ? "C" : "");
 
     // ───────────── --audio ─────────────
 
-    /// <summary>Chỉ đọc: liệt kê và thử lấy quyền điều khiển, KHÔNG gửi lệnh kết nối / ngắt.</summary>
+    /// <summary>Read-only: lists endpoints and tries to get control of them. Never sends connect / disconnect.</summary>
     static async Task ListAudioAsync(string file)
     {
         var output = new List<string>();
 
-        // Gọi từ hai luồng khác nhau, giống app thật (giao diện và Task.Run lúc bấm Kết nối).
+        // Call from two threads, like the real app does (UI thread, and Task.Run when Connect is clicked).
         var uiTrace = new List<string>();
         var fromUi = BluetoothAudio.ListBluetoothEndpoints(uiTrace);
-        output.Add("== Gọi từ luồng giao diện ==");
+        output.Add("== Called from the UI thread ==");
         output.AddRange(Describe(fromUi));
         output.AddRange(uiTrace);
 
         var bgTrace = new List<string>();
         var fromBackground = await Task.Run(() => BluetoothAudio.ListBluetoothEndpoints(bgTrace));
         output.Add("");
-        output.Add("== Gọi từ luồng nền (giống lúc bấm Kết nối) ==");
+        output.Add("== Called from a background thread (like clicking Connect) ==");
         output.AddRange(Describe(fromBackground));
         output.AddRange(bgTrace);
 
@@ -214,8 +225,8 @@ public static class DevTools
 
     static IEnumerable<string> Describe(List<AudioEndpointInfo> endpoints) =>
         endpoints.Count == 0
-            ? new[] { "Không thấy thiết bị âm thanh Bluetooth nào." }
+            ? new[] { "No Bluetooth audio endpoints found." }
             : endpoints.Select(e =>
-                $"{(e.IsOutput ? "Phát" : "Thu ")}  {(e.IsActive ? "đang bật" : "đang ngắt")}  {(e.IsStereo ? "A2DP" : "HFP ")}"
-                + $"  {(e.CanConnect ? "điều khiển được" : "KHÔNG điều khiển được")}  {e.Name}");
+                $"{(e.IsOutput ? "Output" : "Input ")}  {(e.IsActive ? "active  " : "inactive")}  {(e.IsStereo ? "A2DP" : "HFP ")}"
+                + $"  {(e.CanConnect ? "controllable" : "NOT controllable")}  {e.Name}");
 }

@@ -5,10 +5,10 @@ using System.Windows.Media.Animation;
 
 namespace PodPeek.UI;
 
-/// <summary>Công tắc gạt kiểu iOS. Giao diện nằm ở style "SwitchRow" trong Themes/Controls.xaml.</summary>
+/// <summary>iOS-style toggle switch. The visuals live in the "SwitchRow" style in Themes/Controls.xaml.</summary>
 public sealed class SwitchToggle : CheckBox
 {
-    /// <summary>Tắt hiệu ứng (dùng khi xuất ảnh xem trước).</summary>
+    /// <summary>Turns off animation (used when exporting preview images).</summary>
     public static bool AnimationsEnabled { get; set; } = true;
 
     const double Travel = 18;

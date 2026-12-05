@@ -5,7 +5,7 @@ using Forms = System.Windows.Forms;
 
 namespace PodPeek.Shell;
 
-/// <summary>Icon ở khay hệ thống (góc phải taskbar). Bấm trái hay phải đều mở bảng.</summary>
+/// <summary>System tray icon (right end of the taskbar). Left or right click opens the card.</summary>
 public sealed class TrayIcon : IDisposable
 {
     readonly Forms.NotifyIcon _icon = new();
@@ -34,7 +34,7 @@ public sealed class TrayIcon : IDisposable
         _icon.Text = tooltip.Length > 63 ? tooltip[..63] : tooltip;
     }
 
-    /// <summary>Vẽ một tai AirPods nhỏ. Đang kết nối: đậm + chấm xanh. Chưa kết nối: mờ.</summary>
+    /// <summary>Draws a small earbud. Connected: solid with a green dot. Disconnected: dimmed.</summary>
     static Drawing.Bitmap Draw(bool connected, bool darkTaskbar, int size)
     {
         var bitmap = new Drawing.Bitmap(size, size, Drawing.Imaging.PixelFormat.Format32bppArgb);
@@ -46,9 +46,9 @@ public sealed class TrayIcon : IDisposable
         using var brush = new Drawing.SolidBrush(color);
 
         float s = size;
-        g.FillEllipse(brush, s * 0.16f, s * 0.04f, s * 0.58f, s * 0.52f);           // đầu tai
+        g.FillEllipse(brush, s * 0.16f, s * 0.04f, s * 0.58f, s * 0.52f);           // head
         using (var stem = RoundedRect(s * 0.50f, s * 0.32f, s * 0.22f, s * 0.64f, s * 0.11f))
-            g.FillPath(brush, stem);                                                // cuống
+            g.FillPath(brush, stem);                                                // stem
 
         if (connected)
         {

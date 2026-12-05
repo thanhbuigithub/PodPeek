@@ -1,7 +1,7 @@
-"""Tạo icon PodPeek từ ảnh hộp AirPods nền trong suốt.
+"""Create the PodPeek icon from an AirPods case image with a transparent background.
 
-  python make_icon.py preview <src> <out.png>          # so sánh 2 kiểu ở nhiều cỡ, nền sáng / tối
-  python make_icon.py build <src> <variant> <assets_dir>  # ghi PodPeek.ico + PodPeek.png (+ icon-source.png)
+  python make_icon.py preview <src> <out.png>          # compare 2 variants at several sizes, on light / dark backgrounds
+  python make_icon.py build <src> <variant> <assets_dir>  # write PodPeek.ico + PodPeek.png (+ icon-source.png)
 """
 import io
 import struct
@@ -14,7 +14,7 @@ SIZES = [16, 20, 24, 32, 40, 48, 64, 128, 256]
 
 def load_subject(path):
     im = Image.open(path).convert("RGBA")
-    # Bỏ quầng mờ gần như trong suốt khi tính khung bao
+    # Ignore the nearly transparent halo when computing the bounding box
     alpha = im.getchannel("A").point(lambda a: 255 if a > 24 else 0)
     return im.crop(alpha.getbbox())
 
@@ -55,7 +55,7 @@ def render(subject, variant, size=1024):
     canvas = Image.new("RGBA", (size, size), (0, 0, 0, 0))
     if variant == "plate":
         plate = gradient(size).convert("RGBA")
-        # vệt sáng nhẹ phía trên như icon iOS
+        # subtle highlight on top, like iOS icons
         glow = Image.new("L", (size, size), 0)
         ImageDraw.Draw(glow).ellipse((-size * 0.2, -size * 0.75, size * 1.2, size * 0.45), fill=70)
         glow = glow.filter(ImageFilter.GaussianBlur(size * 0.08))
@@ -71,7 +71,7 @@ def render(subject, variant, size=1024):
         shadow.putalpha(Image.composite(shadow.getchannel("A"), Image.new("L", (size, size), 0), clip))
         canvas = Image.alpha_composite(canvas, shadow)
         canvas.alpha_composite(body, (ox, oy))
-    else:  # freeform: chỉ hộp, nền trong suốt
+    else:  # freeform: case only, transparent background
         body = fit(subject, size * 0.94)
         canvas.alpha_composite(body, ((size - body.width) // 2, (size - body.height) // 2))
     return canvas

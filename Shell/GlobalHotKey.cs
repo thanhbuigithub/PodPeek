@@ -5,7 +5,7 @@ using PodPeek.Core;
 
 namespace PodPeek.Shell;
 
-/// <summary>Phím tắt toàn hệ thống, ví dụ "Ctrl+Alt+A".</summary>
+/// <summary>System-wide hotkey, e.g. "Ctrl+Alt+A".</summary>
 public sealed class GlobalHotKey : IDisposable
 {
     const int WmHotkey = 0x0312;
@@ -19,18 +19,18 @@ public sealed class GlobalHotKey : IDisposable
 
     public GlobalHotKey(string spec)
     {
-        // Cửa sổ chỉ để nhận tin nhắn (HWND_MESSAGE), không hiện ra.
+        // Window only used to receive messages (HWND_MESSAGE); never shown.
         _source = new HwndSource(new HwndSourceParameters("PodPeekHotkey") { ParentWindow = new IntPtr(-3) });
         _source.AddHook(WndProc);
 
         if (string.IsNullOrWhiteSpace(spec)) return;
         if (!TryParse(spec, out uint modifiers, out uint vk))
         {
-            Log.Write($"Phím tắt không hợp lệ: {spec}");
+            Log.Write($"Invalid hotkey: {spec}");
             return;
         }
         _registered = RegisterHotKey(_source.Handle, HotkeyId, modifiers | ModNoRepeat, vk);
-        Log.Write(_registered ? $"Phím tắt: {spec}" : $"Phím tắt {spec} đã bị app khác dùng");
+        Log.Write(_registered ? $"Hotkey: {spec}" : $"Hotkey {spec} is already used by another app");
     }
 
     static bool TryParse(string spec, out uint modifiers, out uint vk)

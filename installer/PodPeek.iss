@@ -1,5 +1,5 @@
-; Bộ cài PodPeek (Inno Setup 6). Đừng chạy trực tiếp: dùng build-installer.ps1 ở thư mục gốc,
-; script đó publish app vào dist\PodPeek rồi gọi ISCC với /DAppVersion và /DAppUrl.
+; PodPeek installer (Inno Setup 6). Do not run directly: use build-installer.ps1 in the repo root,
+; which publishes the app into dist\PodPeek and then calls ISCC with /DAppVersion and /DAppUrl.
 
 #ifndef AppVersion
   #define AppVersion "0.1.0"
@@ -20,7 +20,7 @@ AppPublisher=thanhbc
 AppPublisherURL={#AppUrl}
 AppSupportURL={#AppUrl}/issues
 AppUpdatesURL={#AppUrl}/releases
-; Cài cho riêng người dùng hiện tại, không cần quyền quản trị
+; Install for the current user only, no admin rights needed
 PrivilegesRequired=lowest
 DefaultDirName={localappdata}\Programs\{#AppName}
 DisableProgramGroupPage=yes
@@ -57,7 +57,7 @@ Name: "{autoprograms}\{#AppName}"; Filename: "{app}\{#AppExe}"
 Name: "{autodesktop}\{#AppName}"; Filename: "{app}\{#AppExe}"; Tasks: desktopicon
 
 [Registry]
-; Cùng mục mà công tắc "Khởi động cùng Windows" trong app dùng
+; Same entry the "Start with Windows" toggle in the app uses
 Root: HKCU; Subkey: "Software\Microsoft\Windows\CurrentVersion\Run"; ValueType: string; ValueName: "PodPeek"; ValueData: """{app}\{#AppExe}"""; Flags: uninsdeletevalue; Tasks: startup
 
 [Run]
@@ -77,14 +77,14 @@ end;
 
 function PrepareToInstall(var NeedsRestart: Boolean): String;
 begin
-  // App chạy nền ở khay hệ thống nên phải tắt trước khi chép đè file
+  // The app runs in the background in the system tray, so it must be closed before files are overwritten
   StopPodPeek();
   Result := '';
 end;
 
 procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
 begin
-  // Người dùng có thể bật khởi động cùng Windows từ trong app (không qua bộ cài): xoá luôn khi gỡ
+  // The user can enable start-with-Windows from inside the app (not via the installer): remove it on uninstall too
   if CurUninstallStep = usPostUninstall then
     RegDeleteValue(HKEY_CURRENT_USER, 'Software\Microsoft\Windows\CurrentVersion\Run', 'PodPeek');
 end;

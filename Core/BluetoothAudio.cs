@@ -5,15 +5,15 @@ namespace PodPeek.Core;
 
 public sealed record AudioEndpointInfo(string Id, string Name, bool IsOutput, bool IsActive, string AdapterId, bool CanConnect)
 {
-    /// <summary>Endpoint nghe nhạc chất lượng cao (A2DP), không phải endpoint gọi điện (Hands-Free).</summary>
+    /// <summary>High-quality music endpoint (A2DP), not the call endpoint (Hands-Free).</summary>
     public bool IsStereo => AdapterId.Contains("BTHENUM", StringComparison.OrdinalIgnoreCase)
                             && !AdapterId.Contains("BTHHFENUM", StringComparison.OrdinalIgnoreCase);
 }
 
 /// <summary>
-/// Kết nối / ngắt tai nghe Bluetooth đã ghép, và đặt nó làm loa mặc định.
-/// Dùng đúng cơ chế mà nút "Connect" trong Settings dùng: gửi lệnh KSPROPERTY_ONESHOT_RECONNECT
-/// tới bộ lọc âm thanh Bluetooth của thiết bị (qua Core Audio + IKsControl).
+/// Connects / disconnects a paired Bluetooth headset and makes it the default speaker.
+/// Uses the same mechanism as the "Connect" button in Settings: sends a KSPROPERTY_ONESHOT_RECONNECT command
+/// to the device's Bluetooth audio filter (via Core Audio + IKsControl).
 /// </summary>
 public static class BluetoothAudio
 {
@@ -28,22 +28,22 @@ public static class BluetoothAudio
 
     static PropertyKey PkeyDeviceFriendlyName = new(new Guid("a45c254e-df1c-4efd-8020-67d146a850e0"), 14);
 
-    /// <summary>Liệt kê endpoint âm thanh Bluetooth (kể cả khi tai nghe đang ngắt).</summary>
-    /// <param name="trace">Nếu khác null: ghi từng bước lấy quyền điều khiển (để chẩn đoán).</param>
+    /// <summary>Enumerates Bluetooth audio endpoints (even while the headset is disconnected).</summary>
+    /// <param name="trace">If not null: records each step of acquiring control (for diagnostics).</param>
     public static List<AudioEndpointInfo> ListBluetoothEndpoints(List<string>? trace = null) =>
         OnSta(() => Enumerate(trace).Select(e => e.Info).ToList());
 
-    /// <summary>Gửi lệnh kết nối. Trả về số endpoint đã nhận lệnh (0 = không tìm thấy tai nghe).</summary>
+    /// <summary>Sends the connect command. Returns the number of endpoints that received it (0 = headset not found).</summary>
     public static int Connect(string deviceName) => OnSta(() => SendOneShot(deviceName, KsPropertyOneShotReconnect));
 
     public static int Disconnect(string deviceName) => OnSta(() => SendOneShot(deviceName, KsPropertyOneShotDisconnect));
 
-    /// <summary>Đặt endpoint nghe nhạc của tai nghe làm loa mặc định. Trả về false nếu endpoint chưa sẵn sàng.</summary>
+    /// <summary>Makes the headset's music endpoint the default speaker. Returns false if the endpoint is not ready yet.</summary>
     public static bool SetDefaultOutput(string deviceName) => OnSta(() => SetDefaultOutputCore(deviceName));
 
-    // Mọi lệnh gọi Core Audio chạy trên MỘT luồng STA cố định. Lý do (đã thử):
-    //  - trên MTA, QueryInterface(IDeviceTopology) báo E_NOINTERFACE;
-    //  - .NET giữ đệm đối tượng COM theo luồng đã tạo ra nó, nên dùng lại từ luồng khác cũng hỏng.
+    // All Core Audio calls run on ONE dedicated STA thread. Reason (tested):
+    //  - on an MTA thread, QueryInterface(IDeviceTopology) reports E_NOINTERFACE;
+    //  - .NET caches COM objects per creating thread, so reusing them from another thread also fails.
     static readonly BlockingCollection<Action> WorkQueue = new();
     static readonly object WorkerGate = new();
     static Thread? _worker;
@@ -63,7 +63,7 @@ public static class BluetoothAudio
             finally { done.Set(); }
         });
         done.Wait();
-        if (error != null) throw new InvalidOperationException("Lỗi khi điều khiển thiết bị âm thanh", error);
+        if (error != null) throw new InvalidOperationException("Error while controlling the audio device", error);
         return result;
     }
 
@@ -94,7 +94,7 @@ public static class BluetoothAudio
         {
             int hr1 = policy.SetDefaultEndpoint(target.Id, ERole.Console);
             int hr2 = policy.SetDefaultEndpoint(target.Id, ERole.Multimedia);
-            Log.Write($"Đặt loa mặc định: {target.Name} (0x{hr1:X8}, 0x{hr2:X8})");
+            Log.Write($"Set default speaker: {target.Name} (0x{hr1:X8}, 0x{hr2:X8})");
             return hr1 >= 0 && hr2 >= 0;
         }
         finally
@@ -115,7 +115,7 @@ public static class BluetoothAudio
 
             var prop = new KsProperty { Set = KsPropSetIdBtAudio, Id = propertyId, Flags = KsPropertyTypeGet };
             int hr = ep.Ks.KsProperty(ref prop, (uint)Marshal.SizeOf<KsProperty>(), IntPtr.Zero, 0, out _);
-            Log.Write($"{(propertyId == KsPropertyOneShotReconnect ? "Kết nối" : "Ngắt")} → {ep.Info.Name}: 0x{hr:X8}");
+            Log.Write($"{(propertyId == KsPropertyOneShotReconnect ? "Connect" : "Disconnect")} → {ep.Info.Name}: 0x{hr:X8}");
             if (hr >= 0) sent++;
         }
         return sent;
@@ -143,7 +143,7 @@ public static class BluetoothAudio
                 }
                 catch (Exception ex)
                 {
-                    Log.Write($"Bỏ qua một endpoint: {ex.Message}");
+                    Log.Write($"Skipping an endpoint: {ex.Message}");
                 }
             }
         }
@@ -155,7 +155,7 @@ public static class BluetoothAudio
         device.GetId(out string id);
         device.GetState(out uint state);
 
-        // Endpoint nối với bộ lọc KS nào? Bluetooth thì id bộ lọc chứa BTHENUM / BTHHFENUM.
+        // Which KS filter is the endpoint attached to? For Bluetooth, the filter id contains BTHENUM / BTHHFENUM.
         var topologyIid = typeof(IDeviceTopology).GUID;
         if (device.Activate(ref topologyIid, ClsctxAll, IntPtr.Zero, out object topologyObj) < 0) return null;
         var topology = (IDeviceTopology)topologyObj;
@@ -165,7 +165,7 @@ public static class BluetoothAudio
 
         string name = ReadFriendlyName(device) ?? id;
 
-        trace?.Add($"── {name} ({(isOutput ? "phát" : "thu")}) · {adapterId}");
+        trace?.Add($"── {name} ({(isOutput ? "render" : "capture")}) · {adapterId}");
         var ks = GetKsControl(enumerator, connector, trace);
 
         var info = new AudioEndpointInfo(id, name, isOutput, (state & DeviceStateActive) != 0, adapterId, ks != null);
@@ -173,9 +173,9 @@ public static class BluetoothAudio
     }
 
     /// <summary>
-    /// Lấy IKsControl của bộ lọc âm thanh Bluetooth: đi từ đầu nối của endpoint sang bộ lọc ở đầu bên kia,
-    /// mở bộ lọc đó như một IMMDevice rồi Activate IKsControl.
-    /// (IPart.Activate(IKsControl) trực tiếp thì Windows 11 trả E_NOINTERFACE, đã thử.)
+    /// Gets IKsControl of the Bluetooth audio filter: go from the endpoint's connector to the filter at the other end,
+    /// open that filter as an IMMDevice, then Activate IKsControl.
+    /// (Calling IPart.Activate(IKsControl) directly returns E_NOINTERFACE on Windows 11; tested.)
     /// </summary>
     static IKsControl? GetKsControl(IMMDeviceEnumerator enumerator, IConnector connector, List<string>? trace)
     {
@@ -187,7 +187,7 @@ public static class BluetoothAudio
 
         if (other is not IPart part)
         {
-            trace?.Add("   Đầu nối không có IPart");
+            trace?.Add("   Connector has no IPart");
             return null;
         }
 
@@ -198,11 +198,11 @@ public static class BluetoothAudio
             if (hr < 0) return null;
 
             hr = filterTopology.GetDeviceId(out string filterId);
-            trace?.Add($"   Bộ lọc: 0x{hr:X8} {filterId}");
+            trace?.Add($"   Filter: 0x{hr:X8} {filterId}");
             if (hr < 0) return null;
 
             hr = enumerator.GetDevice(filterId, out var filterDevice);
-            trace?.Add($"   GetDevice(bộ lọc): 0x{hr:X8}");
+            trace?.Add($"   GetDevice(filter): 0x{hr:X8}");
             if (hr < 0) return null;
 
             hr = filterDevice.Activate(ref ksIid, ClsctxAll, IntPtr.Zero, out object obj2);
@@ -211,7 +211,7 @@ public static class BluetoothAudio
         }
         catch (Exception ex)
         {
-            trace?.Add($"   Không lấy được quyền điều khiển: {ex.Message}");
+            trace?.Add($"   Could not get control: {ex.Message}");
             return null;
         }
     }
@@ -357,7 +357,7 @@ public static class BluetoothAudio
         [PreserveSig] int KsEvent(IntPtr ksEvent, uint eventLength, IntPtr eventData, uint dataLength, out uint bytesReturned);
     }
 
-    /// <summary>Giao diện không công khai của Windows để đổi thiết bị âm thanh mặc định (dùng từ Windows 7 đến nay).</summary>
+    /// <summary>Undocumented Windows interface for changing the default audio device (used from Windows 7 to date).</summary>
     [ComImport, Guid("f8679f50-850a-41cf-9c72-430f290290c8"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
     interface IPolicyConfig
     {

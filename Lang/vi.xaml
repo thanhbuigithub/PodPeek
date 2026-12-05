@@ -1,0 +1,47 @@
+<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                    xmlns:sys="clr-namespace:System;assembly=System.Runtime">
+    <!-- Vietnamese UI text. Every key here must also exist in en.xaml. -->
+
+    <!-- Card -->
+    <sys:String x:Key="S.Status.NotPaired">Chưa ghép với máy này</sys:String>
+    <sys:String x:Key="S.Status.Disconnected">Chưa kết nối</sys:String>
+    <sys:String x:Key="S.Status.Connecting">Đang kết nối…</sys:String>
+    <sys:String x:Key="S.Status.Connected">Đã kết nối</sys:String>
+    <sys:String x:Key="S.Status.Disconnecting">Đang ngắt kết nối…</sys:String>
+
+    <sys:String x:Key="S.Button.Pair">Ghép đôi</sys:String>
+    <sys:String x:Key="S.Button.Connect">Kết nối</sys:String>
+    <sys:String x:Key="S.Button.Connecting">Đang kết nối…</sys:String>
+    <sys:String x:Key="S.Button.Disconnect">Ngắt kết nối</sys:String>
+    <sys:String x:Key="S.Button.Disconnecting">Đang ngắt…</sys:String>
+
+    <sys:String x:Key="S.Hint.Pair">Đưa AirPods vào chế độ ghép đôi (đèn hộp nháy trắng), rồi bấm Ghép đôi để mở Cài đặt Bluetooth.</sys:String>
+    <sys:String x:Key="S.Hint.OpenCase">Mở nắp hộp gần máy để xem pin.</sys:String>
+
+    <sys:String x:Key="S.Notice.NoEndpoint">Không tìm thấy thiết bị âm thanh của tai nghe. Thử mở Cài đặt Bluetooth.</sys:String>
+    <sys:String x:Key="S.Notice.NoResponse">Tai nghe chưa phản hồi. Mở nắp hộp, để gần máy rồi thử lại.</sys:String>
+
+    <sys:String x:Key="S.Battery.Left">Trái</sys:String>
+    <sys:String x:Key="S.Battery.Right">Phải</sys:String>
+    <sys:String x:Key="S.Battery.Case">Hộp sạc</sys:String>
+    <sys:String x:Key="S.Battery.Single">Pin</sys:String>
+
+    <sys:String x:Key="S.Tip.Options">Tuỳ chọn</sys:String>
+    <sys:String x:Key="S.Tip.Close">Đóng</sys:String>
+    <sys:String x:Key="S.Tip.Back">Quay lại</sys:String>
+
+    <!-- Options page -->
+    <sys:String x:Key="S.Options.Title">Tuỳ chọn</sys:String>
+    <sys:String x:Key="S.Options.PopupOnLidOpen">Hiện bảng khi mở nắp hộp</sys:String>
+    <sys:String x:Key="S.Options.AutoConnect">Mở nắp là tự kết nối</sys:String>
+    <sys:String x:Key="S.Options.AutoSwitch">Tự chuyển âm thanh sang tai nghe</sys:String>
+    <sys:String x:Key="S.Options.PauseOnRemoval">Tháo tai thì dừng nhạc (thử nghiệm)</sys:String>
+    <sys:String x:Key="S.Options.StartWithWindows">Khởi động cùng Windows</sys:String>
+    <sys:String x:Key="S.Options.Language">Ngôn ngữ</sys:String>
+    <sys:String x:Key="S.Options.PairedHeader">TAI NGHE ĐÃ GHÉP</sys:String>
+    <sys:String x:Key="S.Options.NoPaired">Chưa có tai nghe nào được ghép</sys:String>
+    <sys:String x:Key="S.Options.BluetoothSettings">Mở Cài đặt Bluetooth</sys:String>
+    <sys:String x:Key="S.Options.ConfigFolder">Mở thư mục cấu hình</sys:String>
+    <sys:String x:Key="S.Options.Quit">Thoát PodPeek</sys:String>
+</ResourceDictionary>

@@ -1,15 +1,15 @@
 namespace PodPeek.Core;
 
-/// <summary>Trạng thái AirPods đọc được từ một gói Bluetooth LE.</summary>
+/// <summary>AirPods state read from one Bluetooth LE packet.</summary>
 public sealed record PodStatus
 {
     public required PodModel Model { get; init; }
 
-    /// <summary>Pin theo %, bước 10%. null = không có số (tai không kết nối với hộp, hoặc không có).</summary>
+    /// <summary>Battery in %, 10% steps. null = no value (pod not connected to the case, or not present).</summary>
     public int? Left { get; init; }
     public int? Right { get; init; }
     public int? Case { get; init; }
-    /// <summary>Pin của tai chụp (AirPods Max, Beats Solo...).</summary>
+    /// <summary>Battery of over-ear headphones (AirPods Max, Beats Solo...).</summary>
     public int? Single { get; init; }
 
     public bool LeftCharging { get; init; }
@@ -19,12 +19,12 @@ public sealed record PodStatus
     public bool LeftInEar { get; init; }
     public bool RightInEar { get; init; }
     public bool BothInCase { get; init; }
-    /// <summary>Ít nhất một tai đang nằm trong hộp. Bit nắp hộp chỉ có nghĩa khi điều này đúng.</summary>
+    /// <summary>At least one pod is in the case. The lid bit is only meaningful when this is true.</summary>
     public bool AnyInCase { get; init; }
-    /// <summary>Bit nắp hộp thô. Khi cả hai tai ở ngoài hộp, bit này không phản ánh nắp thật: dùng <see cref="CaseLidOpen"/>.</summary>
+    /// <summary>Raw lid bit. When both pods are out of the case this bit does not reflect the real lid: use <see cref="CaseLidOpen"/>.</summary>
     public bool LidOpen { get; init; }
 
-    /// <summary>Nắp hộp đang mở và có tai ở trong hộp: lúc iPhone hiện bảng.</summary>
+    /// <summary>Lid is open and a pod is in the case: when the iPhone shows its pop-up.</summary>
     public bool CaseLidOpen => LidOpen && AnyInCase && InEarCount == 0;
 
     public short Rssi { get; init; }
@@ -35,20 +35,20 @@ public sealed record PodStatus
 }
 
 /// <summary>
-/// Đọc gói "Proximity Pairing" (loại 0x07) trong dữ liệu nhà sản xuất của Apple (mã hãng 0x004C).
-/// Đây là gói AirPods/Beats phát ra để iPhone hiện bảng pin. Bố cục (sau mã hãng):
+/// Parses the "Proximity Pairing" packet (type 0x07) in Apple manufacturer data (company id 0x004C).
+/// This is the packet AirPods/Beats broadcast so the iPhone can show the battery pop-up. Layout (after the company id):
 /// <code>
-///  [0]  0x07  loại gói
-///  [1]  0x19  độ dài phần còn lại
-///  [2]        tiền tố
-///  [3..4]     mã mẫu, little-endian (vd 0x2014 = AirPods Pro 2)
-///  [5]        trạng thái: 0x02 tai đang phát ở trong tai, 0x04 cả hai ở trong hộp,
-///             0x08 tai còn lại ở trong tai, 0x20 tai đang phát là tai TRÁI, 0x40 tai đang phát ở trong hộp
-///             (đã đối chiếu 0x02/0x08/0x20 với AirPods thật đang đeo: trạng thái 0x0B)
-///  [6]        pin hai tai: nibble thấp = tai đang phát, nibble cao = tai còn lại (0-10, 15 = không rõ)
-///  [7]        nibble cao = cờ sạc (bit0 tai đang phát, bit1 tai còn lại, bit2 hộp), nibble thấp = pin hộp
-///  [8]        nắp hộp: bit 0x08 = đang đóng (chưa kiểm chứng trên mọi mẫu)
-///  [9]        màu, [10] chưa rõ, [11..26] phần đã mã hoá
+///  [0]  0x07  packet type
+///  [1]  0x19  length of the remainder
+///  [2]        prefix
+///  [3..4]     model code, little-endian (e.g. 0x2014 = AirPods Pro 2)
+///  [5]        status: 0x02 broadcasting pod is in ear, 0x04 both in case,
+///             0x08 other pod is in ear, 0x20 broadcasting pod is the LEFT one, 0x40 broadcasting pod is in case
+///             (0x02/0x08/0x20 verified against real AirPods being worn: status 0x0B)
+///  [6]        pod batteries: low nibble = broadcasting pod, high nibble = other pod (0-10, 15 = unknown)
+///  [7]        high nibble = charging flags (bit0 broadcasting pod, bit1 other pod, bit2 case), low nibble = case battery
+///  [8]        case lid: bit 0x08 = closed (unverified on all models)
+///  [9]        color, [10] unknown, [11..26] encrypted part
 /// </code>
 /// </summary>
 public static class ProximityMessage
@@ -56,10 +56,10 @@ public static class ProximityMessage
     public const ushort AppleCompanyId = 0x004C;
     const byte ProximityPairingType = 0x07;
 
-    /// <summary>Tìm và đọc gói 0x07 trong dữ liệu nhà sản xuất Apple. Trả về null nếu không phải gói của tai nghe.</summary>
+    /// <summary>Finds and parses the 0x07 packet in Apple manufacturer data. Returns null if it is not a headset packet.</summary>
     public static PodStatus? TryParse(ReadOnlySpan<byte> data, short rssi, DateTimeOffset time)
     {
-        // Dữ liệu Apple có thể gồm nhiều khối [loại][độ dài][nội dung] nối nhau.
+        // Apple data may contain several [type][length][payload] blocks back to back.
         int i = 0;
         while (i + 1 < data.Length)
         {

@@ -4,7 +4,7 @@ using Windows.Storage.Streams;
 namespace PodPeek.Core;
 
 /// <summary>
-/// Nghe các gói Bluetooth LE mà AirPods phát ra (không cần ghép đôi) để biết pin, nắp hộp, tai nào đang đeo.
+/// Listens for the Bluetooth LE packets AirPods broadcast (no pairing needed) to read battery, case lid and which pod is worn.
 /// </summary>
 public sealed class AirPodsScanner : IDisposable
 {
@@ -17,16 +17,16 @@ public sealed class AirPodsScanner : IDisposable
     DateTimeOffset _lastLidEvent = DateTimeOffset.MinValue;
     bool _disposed;
 
-    /// <summary>Có gói mới từ AirPods đủ gần (đã lọc theo ngưỡng sóng).</summary>
+    /// <summary>A new packet arrived from AirPods that are close enough (filtered by signal threshold).</summary>
     public event Action<PodStatus>? StatusUpdated;
 
-    /// <summary>Vừa mở nắp hộp gần máy.</summary>
+    /// <summary>The case lid was just opened near the PC.</summary>
     public event Action<PodStatus>? LidOpened;
 
-    /// <summary>Mọi gói tai nghe Apple, kể cả ở xa. Dùng cho chế độ --scan.</summary>
+    /// <summary>Every Apple headphone packet, including distant ones. Used by the --scan mode.</summary>
     public event Action<PodStatus>? RawSeen;
 
-    /// <summary>Mọi gói Bluetooth LE nhận được (chỉ khi tạo với appleOnly = false). Dùng để kiểm tra Bluetooth có hoạt động.</summary>
+    /// <summary>Every Bluetooth LE packet received (only when created with appleOnly = false). Used to check that Bluetooth works.</summary>
     public event Action<BluetoothLEAdvertisementReceivedEventArgs>? AnySeen;
 
     public AirPodsScanner(Func<int> rssiThreshold, bool appleOnly = true)
@@ -41,13 +41,13 @@ public sealed class AirPodsScanner : IDisposable
         _watcher.Received += OnReceived;
         _watcher.Stopped += (_, e) =>
         {
-            if (!_disposed) Log.Write($"Quét BLE dừng ({e.Error}). Sẽ thử bật lại.");
+            if (!_disposed) Log.Write($"BLE scan stopped ({e.Error}). Will try to restart it.");
         };
     }
 
     public BluetoothLEAdvertisementWatcherStatus Status => _watcher.Status;
 
-    /// <summary>Bật quét nếu đang tắt (gọi định kỳ để tự hồi phục khi Bluetooth bị tắt rồi bật lại).</summary>
+    /// <summary>Starts scanning if it is stopped (call periodically to recover when Bluetooth is turned off and back on).</summary>
     public void EnsureRunning()
     {
         if (_disposed) return;
@@ -56,11 +56,11 @@ public sealed class AirPodsScanner : IDisposable
         try
         {
             _watcher.Start();
-            Log.Write("Đã bật quét Bluetooth LE");
+            Log.Write("Bluetooth LE scan started");
         }
         catch (Exception ex)
         {
-            Log.Write($"Không bật được quét Bluetooth LE: {ex.Message}");
+            Log.Write($"Could not start Bluetooth LE scan: {ex.Message}");
         }
     }
 
@@ -96,14 +96,14 @@ public sealed class AirPodsScanner : IDisposable
             var now = s.Time;
             bool wasSilent = now - _lastSeen > TimeSpan.FromSeconds(15);
 
-            // Có nhiều bộ AirPods ở gần: trong vài giây, giữ bộ có sóng mạnh hơn rõ rệt.
+            // Several AirPods sets nearby: for a few seconds, keep the one with a clearly stronger signal.
             if (_last != null && !wasSilent && now - _lastSeen < TimeSpan.FromSeconds(3)
                 && s.Model.Id != _last.Model.Id && s.Rssi < _last.Rssi - 6)
                 return;
 
-            // "Vừa mở nắp": tai đang nằm trong hộp và nắp chuyển sang mở (hoặc hộp vừa lên tiếng
-            // sau một lúc im lặng với nắp mở: hộp đóng thì AirPods không phát gì).
-            // Đang đeo tai thì không bao giờ tính, vì bit nắp lúc đó không đúng.
+            // "Just opened": the pods are in the case and the lid changed to open (or the case spoke up
+            // after a quiet period with the lid open: a closed case makes AirPods broadcast nothing).
+            // Never counted while a pod is worn, because the lid bit is not valid then.
             bool wasLidOpen = !wasSilent && (_last?.CaseLidOpen ?? false);
             lidJustOpened = s.CaseLidOpen && !wasLidOpen;
             if (lidJustOpened && now - _lastLidEvent < TimeSpan.FromSeconds(20)) lidJustOpened = false;

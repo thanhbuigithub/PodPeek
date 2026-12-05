@@ -4,7 +4,7 @@ using System.Windows.Data;
 
 namespace PodPeek.UI;
 
-/// <summary>true / chuỗi không rỗng / đối tượng khác null → Visible. Invert = đảo lại.</summary>
+/// <summary>true / non-empty string / non-null object → Visible. Invert = reverse it.</summary>
 public sealed class VisibleWhen : IValueConverter
 {
     public bool Invert { get; set; }

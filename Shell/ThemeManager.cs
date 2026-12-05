@@ -4,17 +4,17 @@ using PodPeek.Core;
 
 namespace PodPeek.Shell;
 
-/// <summary>Chọn bộ màu sáng / tối theo Windows hoặc theo cấu hình.</summary>
+/// <summary>Chooses the light / dark palette from Windows or from the configuration.</summary>
 public static class ThemeManager
 {
     const string PersonalizeKey = @"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize";
 
     public static bool IsDark { get; private set; }
 
-    /// <summary>Ứng dụng của Windows đang dùng giao diện tối?</summary>
+    /// <summary>Is Windows app mode set to dark?</summary>
     public static bool AppsUseDark => ReadDword("AppsUseLightTheme") == 0;
 
-    /// <summary>Thanh taskbar đang tối? (quyết định màu icon ở khay)</summary>
+    /// <summary>Is the taskbar dark? (decides the tray icon color)</summary>
     public static bool TaskbarIsDark => ReadDword("SystemUsesLightTheme") == 0;
 
     public static void Apply(AppTheme theme) =>
@@ -27,7 +27,7 @@ public static class ThemeManager
         {
             Source = new Uri($"pack://application:,,,/Themes/{(dark ? "Dark" : "Light")}.xaml", UriKind.Absolute),
         };
-        // Phần tử đầu tiên trong App.xaml luôn là bộ màu.
+        // The first element in App.xaml is always the color palette.
         Application.Current.Resources.MergedDictionaries[0] = dict;
     }
 

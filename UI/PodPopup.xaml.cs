@@ -9,7 +9,7 @@ using PodPeek.Core;
 
 namespace PodPeek.UI;
 
-/// <summary>Cửa sổ trong suốt chứa thẻ, trượt lên từ đáy màn hình như trên iPhone.</summary>
+/// <summary>Transparent window hosting the card, sliding up from the bottom of the screen like on iPhone.</summary>
 public partial class PodPopup : Window
 {
     readonly PodViewModel _vm;
@@ -32,7 +32,7 @@ public partial class PodPopup : Window
         };
         MouseEnter += (_, _) => _autoHide.Stop();
         MouseLeave += (_, _) => { if (_autoHide.Interval > TimeSpan.Zero && !_hideOnDeactivate) _autoHide.Start(); };
-        PreviewMouseDown += (_, _) => _hideOnDeactivate = true; // người dùng đã bấm vào: ẩn khi click ra ngoài
+        PreviewMouseDown += (_, _) => _hideOnDeactivate = true; // user has clicked in: hide when clicking outside
         Deactivated += (_, _) =>
         {
             if (!_hideOnDeactivate || !IsVisible) return;
@@ -43,13 +43,13 @@ public partial class PodPopup : Window
         KeyDown += (_, e) => { if (e.Key == Key.Escape) HideAnimated(); };
     }
 
-    /// <summary>Lần cuối bảng tự ẩn vì mất focus (để bấm icon khay khi bảng đang mở thì đóng, không mở lại).</summary>
+    /// <summary>Last time the popup auto-hid because it lost focus (so clicking the tray icon while it is open closes it instead of reopening).</summary>
     public DateTime LastDeactivateHide { get; private set; }
 
     public bool IsShown => IsVisible && !_hiding;
 
-    /// <param name="activate">true khi mở từ icon khay (lấy focus, click ra ngoài thì ẩn); false khi tự hiện lúc mở nắp.</param>
-    /// <param name="autoHideSeconds">0 = không tự ẩn.</param>
+    /// <param name="activate">true when opened from the tray icon (takes focus, hides on click outside); false when shown automatically on lid open.</param>
+    /// <param name="autoHideSeconds">0 = never auto-hide.</param>
     public void ShowAt(PopupPlacement placement, bool activate, int autoHideSeconds)
     {
         _placement = placement;
@@ -91,7 +91,7 @@ public partial class PodPopup : Window
         var fade = Anim(Card.Opacity, 0, 200, ease);
         fade.Completed += (_, _) =>
         {
-            if (!_hiding) return; // đã được mở lại trong lúc đang ẩn
+            if (!_hiding) return; // was reopened while hiding
             Hide();
             _hiding = false;
             _vm.ShowSettings = false;
@@ -109,7 +109,7 @@ public partial class PodPopup : Window
         double w = ActualWidth, h = ActualHeight;
         if (w <= 0 || h <= 0) return;
 
-        // Thẻ có lề trong suốt 28px để chừa chỗ cho bóng; +8 để thẻ cách taskbar ~20px.
+        // The card has a 28px transparent margin to leave room for the shadow; +8 puts the card ~20px above the taskbar.
         Left = _placement == PopupPlacement.BottomRight ? area.Right - w + 8 : area.Left + (area.Width - w) / 2;
         Top = area.Bottom - h + 8;
     }
@@ -117,7 +117,7 @@ public partial class PodPopup : Window
     protected override void OnSourceInitialized(EventArgs e)
     {
         base.OnSourceInitialized(e);
-        // Không hiện trong Alt+Tab.
+        // Not shown in Alt+Tab.
         var hwnd = new WindowInteropHelper(this).Handle;
         SetWindowLong(hwnd, GwlExStyle, GetWindowLong(hwnd, GwlExStyle) | WsExToolWindow);
     }

@@ -2,13 +2,13 @@
                     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
                     xmlns:ui="clr-namespace:PodPeek.UI">
 
-    <!-- Font: Segoe UI Variable là font gần với SF Pro nhất có sẵn trên Windows 11 -->
+    <!-- Segoe UI Variable is the closest built-in Windows 11 font to SF Pro -->
     <FontFamily x:Key="UiFont">Segoe UI Variable Display, Segoe UI</FontFamily>
 
     <ui:VisibleWhen x:Key="VisibleWhen"/>
     <ui:VisibleWhen x:Key="HiddenWhen" Invert="True"/>
 
-    <!-- Nút tròn nhỏ (đóng, tuỳ chọn, quay lại) -->
+    <!-- Small round button (close, options, back) -->
     <Style x:Key="CircleButton" TargetType="Button">
         <Setter Property="Width" Value="30"/>
         <Setter Property="Height" Value="30"/>
@@ -35,7 +35,7 @@
         </Setter>
     </Style>
 
-    <!-- Nút lớn bo tròn (Kết nối / Ngắt kết nối) -->
+    <!-- Large rounded button (Connect / Disconnect) -->
     <Style x:Key="PillButton" TargetType="Button">
         <Setter Property="Background" Value="{DynamicResource AccentBrush}"/>
         <Setter Property="Foreground" Value="White"/>
@@ -68,7 +68,7 @@
         </Setter>
     </Style>
 
-    <!-- Một dòng bấm được trong nhóm tuỳ chọn -->
+    <!-- Clickable row inside an options group -->
     <Style x:Key="RowButton" TargetType="Button">
         <Setter Property="Foreground" Value="{DynamicResource TextBrush}"/>
         <Setter Property="FontSize" Value="14"/>
@@ -96,7 +96,7 @@
         </Setter>
     </Style>
 
-    <!-- Dòng có công tắc gạt kiểu iOS -->
+    <!-- Row with an iOS-style toggle switch -->
     <Style x:Key="SwitchRow" TargetType="ui:SwitchToggle">
         <Setter Property="Foreground" Value="{DynamicResource TextBrush}"/>
         <Setter Property="FontSize" Value="14"/>
@@ -130,7 +130,41 @@
         </Setter>
     </Style>
 
-    <!-- Khối nền bo góc chứa một nhóm dòng (giống Settings của iOS) -->
+    <!-- One option of an iOS-style segmented control (put several in a SegmentTrack) -->
+    <Style x:Key="SegmentButton" TargetType="RadioButton">
+        <Setter Property="Foreground" Value="{DynamicResource TextBrush}"/>
+        <Setter Property="FontSize" Value="13"/>
+        <Setter Property="Cursor" Value="Hand"/>
+        <Setter Property="Focusable" Value="False"/>
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="RadioButton">
+                    <Grid Background="Transparent">
+                        <Border x:Name="Pill" Margin="2" CornerRadius="7" Background="{DynamicResource SegmentOnBrush}" Opacity="0">
+                            <Border.Effect>
+                                <DropShadowEffect BlurRadius="4" ShadowDepth="1" Direction="270" Opacity="0.16"/>
+                            </Border.Effect>
+                        </Border>
+                        <ContentPresenter Margin="12,5" HorizontalAlignment="Center" VerticalAlignment="Center"
+                                          RecognizesAccessKey="False"/>
+                    </Grid>
+                    <ControlTemplate.Triggers>
+                        <Trigger Property="IsChecked" Value="True">
+                            <Setter TargetName="Pill" Property="Opacity" Value="1"/>
+                            <Setter Property="FontWeight" Value="SemiBold"/>
+                        </Trigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
+    <Style x:Key="SegmentTrack" TargetType="Border">
+        <Setter Property="Background" Value="{DynamicResource SegmentTrackBrush}"/>
+        <Setter Property="CornerRadius" Value="9"/>
+    </Style>
+
+    <!-- Rounded block that holds a group of rows (like iOS Settings) -->
     <Style x:Key="Group" TargetType="Border">
         <Setter Property="Background" Value="{DynamicResource GroupBrush}"/>
         <Setter Property="CornerRadius" Value="14"/>

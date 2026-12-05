@@ -2,7 +2,7 @@ using Microsoft.Win32;
 
 namespace PodPeek.Shell;
 
-/// <summary>Bật / tắt "Khởi động cùng Windows" (khoá Run của người dùng hiện tại).</summary>
+/// <summary>Turns "Start with Windows" on / off (current user's Run key).</summary>
 public static class StartupRegistration
 {
     const string RunKey = @"Software\Microsoft\Windows\CurrentVersion\Run";

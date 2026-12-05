@@ -6,7 +6,7 @@ using System.Windows.Media.Animation;
 
 namespace PodPeek.UI;
 
-/// <summary>Thẻ kiểu iPhone: hình AirPods, vòng pin, nút kết nối và trang tuỳ chọn.</summary>
+/// <summary>iPhone-style card: AirPods illustration, battery rings, connect button and the options page.</summary>
 public partial class CardView : UserControl
 {
     PodViewModel? _vm;
@@ -35,7 +35,7 @@ public partial class CardView : UserControl
         else if (e.PropertyName == nameof(PodViewModel.IsBusy)) SyncSpinner();
     }
 
-    /// <summary>Hiệu ứng lúc bảng vừa hiện: hai tai trượt ra từ hộp, vòng pin chạy từ 0.</summary>
+    /// <summary>Intro animation when the card appears: buds slide out of the case, battery rings fill from 0.</summary>
     public void PlayIntro()
     {
         if (!Animate) return;

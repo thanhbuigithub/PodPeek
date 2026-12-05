@@ -4,17 +4,17 @@ using Windows.Devices.Enumeration;
 namespace PodPeek.Core;
 
 /// <summary>
-/// Theo dõi các tai nghe đã ghép với Windows và trạng thái kết nối của tai nghe đang chọn.
+/// Tracks the headsets paired with Windows and the connection state of the selected one.
 /// </summary>
 public sealed class PairedDeviceMonitor : IDisposable
 {
     readonly Func<string?> _preferredName;
-    readonly Dictionary<string, string> _paired = new(); // id -> tên
+    readonly Dictionary<string, string> _paired = new(); // id -> name
     readonly SemaphoreSlim _selectLock = new(1, 1);
     DeviceWatcher? _watcher;
     BluetoothDevice? _device;
 
-    /// <summary>Có thay đổi (danh sách thiết bị, thiết bị đang chọn, hoặc trạng thái kết nối). Gọi từ luồng nền.</summary>
+    /// <summary>Something changed (device list, selected device, or connection state). Raised from a background thread.</summary>
     public event Action? Changed;
 
     public PairedDeviceMonitor(Func<string?> preferredName) => _preferredName = preferredName;
@@ -50,7 +50,7 @@ public sealed class PairedDeviceMonitor : IDisposable
         _watcher.Start();
     }
 
-    /// <summary>Chọn lại thiết bị theo cấu hình (gọi sau khi người dùng đổi tai nghe).</summary>
+    /// <summary>Re-selects the device from the configuration (call after the user changes headset).</summary>
     public async Task RefreshAsync()
     {
         await _selectLock.WaitAsync();
@@ -76,12 +76,12 @@ public sealed class PairedDeviceMonitor : IDisposable
                         if (_device != null)
                         {
                             _device.ConnectionStatusChanged += OnConnectionChanged;
-                            Log.Write($"Đang theo dõi tai nghe: {_device.Name} ({_device.ConnectionStatus})");
+                            Log.Write($"Monitoring headset: {_device.Name} ({_device.ConnectionStatus})");
                         }
                     }
                     catch (Exception ex)
                     {
-                        Log.Write($"Không mở được thiết bị Bluetooth: {ex.Message}");
+                        Log.Write($"Could not open Bluetooth device: {ex.Message}");
                     }
                 }
             }

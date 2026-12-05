@@ -8,7 +8,7 @@ using PodPeek.UI;
 
 namespace PodPeek;
 
-/// <summary>Nối các mảnh lại với nhau: quét BLE → bảng popup, icon khay, phím tắt → kết nối.</summary>
+/// <summary>Wires everything together: BLE scanner → popup card, tray icon and hotkey → connect.</summary>
 public partial class App : Application
 {
     Mutex? _singleInstance;
@@ -33,11 +33,11 @@ public partial class App : Application
         base.OnStartup(e);
         DispatcherUnhandledException += (_, a) =>
         {
-            Log.Write($"Lỗi không lường trước: {a.Exception}");
+            Log.Write($"Unhandled exception: {a.Exception}");
             a.Handled = true;
         };
 
-        // Công cụ cho lập trình viên: --render, --scan, --audio (xem README).
+        // Developer tools: --render, --scan, --audio (see README).
         if (e.Args.Length > 0 && e.Args[0].StartsWith("--", StringComparison.Ordinal))
         {
             await DevTools.RunAsync(e.Args);
@@ -54,6 +54,7 @@ public partial class App : Application
 
         _settings = AppSettings.Load();
         ThemeManager.Apply(_settings.Theme);
+        Loc.Apply(_settings.Language);
         _taskbarDark = ThemeManager.TaskbarIsDark;
         SystemEvents.UserPreferenceChanged += OnUserPreferenceChanged;
 
@@ -69,6 +70,7 @@ public partial class App : Application
         _vm.OpenBluetoothSettingsRequested += OpenBluetoothSettings;
         _vm.OpenConfigRequested += () => Process.Start(new ProcessStartInfo(Log.Folder) { UseShellExecute = true });
         _vm.QuitRequested += () => Shutdown();
+        Loc.Changed += UpdateTray;
 
         _popup = new PodPopup(_vm);
         _tray = new TrayIcon();
@@ -91,10 +93,10 @@ public partial class App : Application
         _housekeeping.Start();
 
         UpdateTray();
-        Log.Write("PodPeek đã chạy");
+        Log.Write($"PodPeek started ({Loc.Current})");
     }
 
-    // ───────────── Kết nối ─────────────
+    // ───────────── Connect / disconnect ─────────────
 
     async Task OnPrimaryAsync(bool fromHotkey = false)
     {
@@ -129,7 +131,7 @@ public partial class App : Application
         {
             _busyUntil = DateTime.MinValue;
             SyncPairedDevice();
-            ShowNotice("Không tìm thấy thiết bị âm thanh của tai nghe. Thử mở Cài đặt Bluetooth.");
+            ShowNotice("S.Notice.NoEndpoint");
             return;
         }
 
@@ -137,8 +139,7 @@ public partial class App : Application
         if (_vm.Link == LinkState.Connecting)
         {
             SyncPairedDevice();
-            if (_vm.Link != LinkState.Connected)
-                ShowNotice("Tai nghe chưa phản hồi. Mở nắp hộp, để gần máy rồi thử lại.");
+            if (_vm.Link != LinkState.Connected) ShowNotice("S.Notice.NoResponse");
         }
     }
 
@@ -188,7 +189,7 @@ public partial class App : Application
         if (_vm != null) _vm.Notice = "";
         if (!_settings.AutoSwitchOutput) return;
 
-        // Endpoint âm thanh xuất hiện chậm hơn kết nối Bluetooth vài giây.
+        // The audio endpoint shows up a few seconds after the Bluetooth link.
         _ = Task.Run(async () =>
         {
             for (int i = 0; i < 12; i++)
@@ -196,11 +197,11 @@ public partial class App : Application
                 if (BluetoothAudio.SetDefaultOutput(name)) return;
                 await Task.Delay(1000);
             }
-            Log.Write("Không chuyển được âm thanh sang tai nghe");
+            Log.Write("Could not switch audio output to the headset");
         });
     }
 
-    // ───────────── Tín hiệu từ AirPods ─────────────
+    // ───────────── AirPods advertisements ─────────────
 
     void OnPodStatus(PodStatus s)
     {
@@ -219,12 +220,12 @@ public partial class App : Application
 
     void OnLidOpened(PodStatus s)
     {
-        Log.Write($"Mở nắp hộp: {s.Model.Name}, sóng {s.Rssi} dBm");
+        Log.Write($"Case opened: {s.Model.Name}, {s.Rssi} dBm");
         if (_settings.PopupOnLidOpen) _popup?.ShowAt(_settings.Placement, activate: false, _settings.AutoHideSeconds);
         if (_settings.AutoConnectOnLidOpen && _vm?.Link == LinkState.Disconnected) _ = ConnectAsync();
     }
 
-    // ───────────── Khay hệ thống, giao diện ─────────────
+    // ───────────── Tray icon, appearance ─────────────
 
     void OnTrayClicked()
     {
@@ -234,7 +235,7 @@ public partial class App : Application
             _popup.HideAnimated();
             return;
         }
-        // Vừa bấm icon khi bảng đang mở → bảng đã tự ẩn vì mất focus; đừng mở lại.
+        // Clicking the icon while the card is open hides the card (it loses focus) - don't reopen it.
         if ((DateTime.Now - _popup.LastDeactivateHide).TotalMilliseconds < 400) return;
         _popup.ShowAt(PopupPlacement.BottomRight, activate: true, autoHideSeconds: 0);
     }
@@ -248,8 +249,8 @@ public partial class App : Application
         if (_vm.Pods is { } p)
         {
             tip += p.Model.Kind == PodKind.Headphones
-                ? $"\nPin {Pct(p.Single)}"
-                : $"\nTrái {Pct(p.Left)} · Phải {Pct(p.Right)} · Hộp {Pct(p.Case)}";
+                ? $"\n{Loc.T("S.Battery.Single")} {Pct(p.Single)}"
+                : $"\n{Loc.T("S.Battery.Left")} {Pct(p.Left)} · {Loc.T("S.Battery.Right")} {Pct(p.Right)} · {Loc.T("S.Battery.Case")} {Pct(p.Case)}";
         }
 
         string key = $"{connected}|{_taskbarDark}|{tip}";
@@ -260,9 +261,11 @@ public partial class App : Application
 
     static string Pct(int? value) => value is int v ? $"{v}%" : "—";
 
-    void ShowNotice(string text)
+    /// <summary>Shows a localized message under the button for 8 seconds.</summary>
+    void ShowNotice(string key)
     {
         if (_vm is null) return;
+        string text = Loc.T(key);
         _vm.Notice = text;
         var timer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(8) };
         timer.Tick += (_, _) =>

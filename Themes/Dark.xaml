@@ -1,7 +1,7 @@
 <ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
                     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
                     xmlns:sys="clr-namespace:System;assembly=System.Runtime">
-    <!-- Bộ màu tối, lấy theo bảng màu hệ thống của iOS (Dark). Đổi màu ở đây là đổi toàn app. -->
+    <!-- Dark palette, based on the iOS system colors (Dark). Change a color here to change it across the whole app. -->
     <SolidColorBrush x:Key="CardBrush" Color="#1C1C1E"/>
     <SolidColorBrush x:Key="CardBorderBrush" Color="#1AFFFFFF"/>
     <SolidColorBrush x:Key="TextBrush" Color="#FFFFFF"/>
@@ -13,6 +13,8 @@
     <SolidColorBrush x:Key="GroupBrush" Color="#2C2C2E"/>
     <SolidColorBrush x:Key="SeparatorBrush" Color="#3A3A3C"/>
     <SolidColorBrush x:Key="SwitchOffBrush" Color="#39393D"/>
+    <SolidColorBrush x:Key="SegmentTrackBrush" Color="#1C1C1E"/>
+    <SolidColorBrush x:Key="SegmentOnBrush" Color="#636366"/>
     <SolidColorBrush x:Key="HoverBrush" Color="#FFFFFF"/>
     <SolidColorBrush x:Key="AccentBrush" Color="#0A84FF"/>
     <SolidColorBrush x:Key="GreenBrush" Color="#30D158"/>
