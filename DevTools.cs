@@ -14,7 +14,6 @@ namespace PodPeek;
 ///   PodPeek.exe --render [thư mục]          xuất ảnh PNG các trạng thái của bảng
 ///   PodPeek.exe --scan [giây] [file.txt]    ghi lại mọi gói BLE của tai nghe Apple quanh máy
 ///   PodPeek.exe --audio [file.txt]          liệt kê thiết bị âm thanh Bluetooth và xem có kết nối được không
-///   PodPeek.exe --icon [file.ico]           vẽ icon của app (dùng chung hình tai nghe trong Art/PodArt.xaml)
 /// </summary>
 public static class DevTools
 {
@@ -33,9 +32,6 @@ public static class DevTools
                 case "--audio":
                     await ListAudioAsync(args.Length > 1 ? args[1] : "audio.txt");
                     break;
-                case "--icon":
-                    WriteAppIcon(args.Length > 1 ? args[1] : "PodPeek.ico");
-                    break;
             }
         }
         catch (Exception ex)
@@ -44,73 +40,6 @@ public static class DevTools
             Directory.CreateDirectory(Log.Folder);
             File.WriteAllText(System.IO.Path.Combine(Log.Folder, "devtools-error.txt"), ex.ToString());
         }
-    }
-
-    // ───────────── --icon ─────────────
-
-    /// <summary>Icon kiểu app iOS: nền bo góc xanh dương → chàm, hai tai AirPods trắng. Ghi file .ico nhiều cỡ (PNG bên trong).</summary>
-    static void WriteAppIcon(string path)
-    {
-        var earbud = (ImageSource)Application.Current.FindResource("Art.Earbud");
-        int[] sizes = { 16, 20, 24, 32, 40, 48, 64, 128, 256 };
-        var frames = new List<(int Size, byte[] Png)>();
-
-        foreach (int s in sizes)
-        {
-            var visual = new DrawingVisual();
-            using (var dc = visual.RenderOpen())
-            {
-                double radius = s * 0.225;
-                var background = new LinearGradientBrush(Color.FromRgb(0x0A, 0x84, 0xFF), Color.FromRgb(0x5E, 0x5C, 0xE6),
-                    new Point(0, 0), new Point(1, 1));
-                dc.DrawRoundedRectangle(background, null, new Rect(0, 0, s, s), radius, radius);
-
-                double budH = s * 0.64, budW = budH * 0.5; // hình tai nghe có tỉ lệ 60 x 120
-                DrawBud(dc, earbud, s * 0.30, s * 0.52, budW, budH, mirror: true, angle: 10);
-                DrawBud(dc, earbud, s * 0.70, s * 0.52, budW, budH, mirror: false, angle: -10);
-            }
-
-            var bitmap = new RenderTargetBitmap(s, s, 96, 96, PixelFormats.Pbgra32);
-            bitmap.Render(visual);
-            var encoder = new PngBitmapEncoder();
-            encoder.Frames.Add(BitmapFrame.Create(bitmap));
-            using var ms = new MemoryStream();
-            encoder.Save(ms);
-            frames.Add((s, ms.ToArray()));
-            if (s == 256) File.WriteAllBytes(System.IO.Path.ChangeExtension(path, ".png"), ms.ToArray());
-        }
-
-        // Định dạng ICO: header 6 byte, mỗi ảnh một mục 16 byte, rồi tới dữ liệu PNG.
-        using var file = File.Create(path);
-        using var w = new BinaryWriter(file);
-        w.Write((ushort)0);
-        w.Write((ushort)1);
-        w.Write((ushort)frames.Count);
-        int offset = 6 + 16 * frames.Count;
-        foreach (var (size, png) in frames)
-        {
-            w.Write((byte)(size >= 256 ? 0 : size));
-            w.Write((byte)(size >= 256 ? 0 : size));
-            w.Write((byte)0);
-            w.Write((byte)0);
-            w.Write((ushort)1);
-            w.Write((ushort)32);
-            w.Write(png.Length);
-            w.Write(offset);
-            offset += png.Length;
-        }
-        foreach (var (_, png) in frames) w.Write(png);
-    }
-
-    static void DrawBud(DrawingContext dc, ImageSource art, double cx, double cy, double w, double h, bool mirror, double angle)
-    {
-        dc.PushTransform(new TranslateTransform(cx, cy));
-        dc.PushTransform(new RotateTransform(angle));
-        dc.PushTransform(new ScaleTransform(mirror ? -1 : 1, 1));
-        dc.DrawImage(art, new Rect(-w / 2, -h / 2, w, h));
-        dc.Pop();
-        dc.Pop();
-        dc.Pop();
     }
 
     // ───────────── --render ─────────────

@@ -11,7 +11,7 @@
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <RootNamespace>PodPeek</RootNamespace>
     <AssemblyName>PodPeek</AssemblyName>
-    <Version>0.1.0</Version>
+    <Version>0.1.1</Version>
     <ApplicationIcon>Assets\PodPeek.ico</ApplicationIcon>
     <Product>PodPeek</Product>
     <Description>iPhone-style AirPods popup for Windows</Description>

@@ -96,10 +96,19 @@ Log ở `%APPDATA%\PodPeek\log.txt`.
 PodPeek.exe --render preview     # xuất ảnh PNG các trạng thái của bảng
 PodPeek.exe --scan 20 scan.txt   # ghi lại tín hiệu AirPods quanh máy trong 20 giây
 PodPeek.exe --audio audio.txt    # liệt kê thiết bị âm thanh Bluetooth (chỉ đọc)
-PodPeek.exe --icon Assets\PodPeek.ico   # vẽ lại icon của app
 ```
 
 Sửa giao diện xong, chạy `--render` để xem ảnh thay vì phải mở hộp AirPods mỗi lần.
+
+Đổi icon: chuẩn bị một ảnh PNG nền trong suốt, rồi chạy (cần Python và Pillow):
+
+```powershell
+python tools\make_icon.py preview anh-moi.png xem-thu.png        # so sánh hai kiểu ở các cỡ 16 → 256 px
+python tools\make_icon.py build anh-moi.png freeform Assets       # ghi Assets\PodPeek.ico và PodPeek.png
+```
+
+Kiểu `freeform` chỉ có hình, nền trong suốt; kiểu `plate` đặt hình trên nền xanh bo góc kiểu iOS.
+Ảnh gốc của icon hiện tại nằm ở `Assets/icon-source.png`.
 
 ## Tình trạng
 
