@@ -238,8 +238,8 @@ impl App {
                 self.settings.language = language;
                 self.settings.save();
             }
-            Action::SelectHeadset(index) => {
-                if let Some(headset) = self.headsets.get(index) {
+            Action::SelectHeadset(address) => {
+                if let Some(headset) = self.headsets.iter().find(|h| h.address == address) {
                     self.settings.device_name = Some(headset.name.clone());
                     self.settings.save();
                     self.on_headsets_changed();
@@ -418,7 +418,11 @@ impl App {
             (None, Own::Model(model)) => model.kind(),
             _ => PodKind::Earbuds,
         };
-        let row = |h: &Headset| HeadsetRow { name: h.name.clone(), selected: Some(h.address) == self.followed };
+        let row = |h: &Headset| HeadsetRow {
+            address: h.address,
+            name: h.name.clone(),
+            selected: Some(h.address) == self.followed,
+        };
         View {
             page: self.popup.page(),
             palette: palette(self.settings.theme),

@@ -89,7 +89,7 @@ fn scenes(now: SystemTime) -> Vec<Scene> {
 
 impl Scene {
     fn view(&self, language: Language, speaker: &str, now: SystemTime) -> View {
-        let row = |name: &str, selected| HeadsetRow { name: name.into(), selected };
+        let row = |name: &str, selected| HeadsetRow { address: 0, name: name.into(), selected };
         View {
             page: self.page,
             palette: self.palette,

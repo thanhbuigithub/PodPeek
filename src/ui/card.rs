@@ -90,8 +90,8 @@ pub enum Action {
     Back,
     Flip(Switch),
     SetLanguage(Language),
-    /// Index in `View::headsets`.
-    SelectHeadset(usize),
+    /// By Bluetooth address: the list can change between drawing and the click.
+    SelectHeadset(u64),
     OpenBluetoothSettings,
     OpenFolder,
     Quit,
@@ -109,6 +109,7 @@ impl Action {
 }
 
 pub struct HeadsetRow {
+    pub address: u64,
     pub name: String,
     pub selected: bool,
 }
@@ -483,9 +484,9 @@ impl Pen<'_, '_> {
             if pen.view.headsets.is_empty() {
                 pen.row_text(s.options_no_paired, p.secondary_text, 0.0);
             }
-            for (i, headset) in pen.view.headsets.iter().enumerate() {
+            for headset in &pen.view.headsets {
                 let top = pen.y;
-                pen.link_row(&headset.name, p.text, Action::SelectHeadset(i));
+                pen.link_row(&headset.name, p.text, Action::SelectHeadset(headset.address));
                 if headset.selected {
                     let (x, y) = (LEFT + INNER - 14.0 - 14.1, (top + pen.y) / 2.0 - 4.75);
                     let check = [Step::Move(x, y + 5.0), Step::Line(x + 4.5, y + 9.5), Step::Line(x + 13.0, y)];

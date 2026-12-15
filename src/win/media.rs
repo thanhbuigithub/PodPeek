@@ -1,4 +1,4 @@
-use std::sync::{Arc, Mutex, PoisonError};
+use std::sync::mpsc::{channel, Receiver, Sender};
 use std::time::{Duration, Instant};
 
 use windows::core::Result;
@@ -13,56 +13,69 @@ use crate::home::log;
 
 const RESUME_WITHIN: Duration = Duration::from_secs(5 * 60);
 
+enum Command {
+    Pause,
+    Resume,
+}
+
 /// Pauses and resumes whatever is playing (Spotify, a browser, ...) through the Windows media controls.
-#[derive(Clone, Default)]
+/// One thread handles the commands in order, so a resume always sees the pause before it.
 pub struct Media {
-    /// When this app paused the playback. Locked for a whole pause or resume, so a resume waits for the pause
-    /// before it to finish.
-    paused_at: Arc<Mutex<Option<Instant>>>,
+    commands: Sender<Command>,
+}
+
+impl Default for Media {
+    fn default() -> Self {
+        let (commands, inbox) = channel();
+        let thread = std::thread::Builder::new().name("media".into()).spawn(move || run(inbox));
+        if let Err(error) = thread {
+            log(format!("Could not start the media thread: {error}"));
+        }
+        Media { commands }
+    }
 }
 
 impl Media {
-    /// Returns at once. The work happens on another thread.
     pub fn pause_if_playing(&self) {
-        self.run("pause", |paused_at| {
-            let session = current_session()?;
-            if session.GetPlaybackInfo()?.PlaybackStatus()? == PlaybackStatus::Playing
-                && session.TryPauseAsync()?.join()?
-            {
-                *paused_at = Some(Instant::now());
-                log("Pods removed: paused playback");
-            }
-            Ok(())
-        });
+        let _ = self.commands.send(Command::Pause);
     }
 
-    /// Resumes only what this app paused, and only within 5 minutes. Returns at once.
+    /// Resumes only what this app paused, and only within 5 minutes.
     pub fn resume_if_paused_by_us(&self) {
-        self.run("resume", |paused_at| {
-            if paused_at.take().is_some_and(|at| at.elapsed() <= RESUME_WITHIN)
-                && current_session()?.TryPlayAsync()?.join()?
-            {
-                log("Pods back in: resumed playback");
-            }
-            Ok(())
-        });
+        let _ = self.commands.send(Command::Resume);
     }
+}
 
-    fn run(&self, action: &'static str, work: impl FnOnce(&mut Option<Instant>) -> Result<()> + Send + 'static) {
-        let paused_at = self.paused_at.clone();
-        let thread = std::thread::Builder::new().name("media".into()).spawn(move || {
-            let _ = unsafe { CoInitializeEx(None, COINIT_MULTITHREADED) };
-            let mut paused_at = paused_at.lock().unwrap_or_else(PoisonError::into_inner);
-            match work(&mut paused_at) {
-                // "No session" arrives as an error with a success code.
-                Err(error) if error.code().is_err() => log(format!("Could not {action} media: {error}")),
-                _ => {}
-            }
-        });
-        if let Err(error) = thread {
-            log(format!("Could not {action} media: {error}"));
+fn run(commands: Receiver<Command>) {
+    let _ = unsafe { CoInitializeEx(None, COINIT_MULTITHREADED) };
+    let mut paused_at = None;
+    for command in commands {
+        let result = match command {
+            Command::Pause => pause(&mut paused_at),
+            Command::Resume => resume(&mut paused_at),
+        };
+        match result {
+            // "No session" arrives as an error with a success code.
+            Err(error) if error.code().is_err() => log(format!("Could not control media: {error}")),
+            _ => {}
         }
     }
+}
+
+fn pause(paused_at: &mut Option<Instant>) -> Result<()> {
+    let session = current_session()?;
+    if session.GetPlaybackInfo()?.PlaybackStatus()? == PlaybackStatus::Playing && session.TryPauseAsync()?.join()? {
+        *paused_at = Some(Instant::now());
+        log("Pods removed: paused playback");
+    }
+    Ok(())
+}
+
+fn resume(paused_at: &mut Option<Instant>) -> Result<()> {
+    if paused_at.take().is_some_and(|at| at.elapsed() <= RESUME_WITHIN) && current_session()?.TryPlayAsync()?.join()? {
+        log("Pods back in: resumed playback");
+    }
+    Ok(())
 }
 
 fn current_session() -> Result<Session> {

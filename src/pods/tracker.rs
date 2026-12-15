@@ -56,9 +56,9 @@ struct Sender {
     address: u64,
     last_heard: SystemTime,
     charge: Charge<Option<Level>>,
-    /// The open lid has already been dealt with.
     /// Surely the user's own headset, so opening its case shows the card even while connected.
     trusted: bool,
+    /// The open lid has already been dealt with.
     lid_handled: bool,
 }
 

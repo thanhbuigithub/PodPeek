@@ -33,7 +33,7 @@ pub enum Language {
 #[derive(Clone, PartialEq, Debug, Serialize, Deserialize)]
 #[serde(rename_all = "PascalCase", default)]
 pub struct Settings {
-    /// Name of the paired headset in Windows. Empty: the first one that looks like AirPods or Beats.
+    /// Name of the paired headset in Windows. Empty: the first Apple or Beats headset.
     pub device_name: Option<String>,
     /// Signal strength in dBm from which a headset counts as "near the PC". Closer is higher.
     pub rssi_threshold: i16,

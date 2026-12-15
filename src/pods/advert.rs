@@ -56,7 +56,7 @@ impl Advert {
     /// [6]         pod batteries: low nibble sender, high nibble other pod (0-10, 15 = unknown)
     /// [7]         low nibble case battery (0-10, 15 = unknown),
     ///             high nibble charging flags: 1 sender, 2 other pod, 4 case
-    /// [8]         lid: bit 0x08 = closed
+    /// [8]         lid: bit 0x08 = closed (unverified on all models)
     /// [9]         color
     /// [10]        what the pods are doing (0x04 idle, 0x05 playing music)
     /// [11..26]    encrypted
