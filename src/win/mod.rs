@@ -6,4 +6,5 @@ pub mod ble;
 pub mod headsets;
 pub mod hotkey;
 pub mod media;
+mod registry;
 pub mod startup;
