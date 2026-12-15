@@ -1,5 +1,5 @@
 ; PodPeek installer (Inno Setup 6). Do not run directly: use build-installer.ps1 in the repo root,
-; which publishes the app into dist\PodPeek and then calls ISCC with /DAppVersion and /DAppUrl.
+; which builds the app and then calls ISCC with /DAppVersion and /DAppUrl.
 
 #ifndef AppVersion
   #define AppVersion "0.1.0"
@@ -7,12 +7,17 @@
 #ifndef AppUrl
   #define AppUrl "https://github.com"
 #endif
-#define AppName "PodPeek"
-#define AppExe "PodPeek.exe"
-#define SrcDir "..\dist\PodPeek"
+; A different name and id give a test setup that leaves an installed PodPeek alone
+#ifndef AppName
+  #define AppName "PodPeek"
+#endif
+#ifndef AppGuid
+  #define AppGuid "8F3C5B2E-4A1D-4E7B-9C6A-2D5F1E0B7A93"
+#endif
+#define AppExe AppName + ".exe"
 
 [Setup]
-AppId={{8F3C5B2E-4A1D-4E7B-9C6A-2D5F1E0B7A93}
+AppId={{{#AppGuid}}
 AppName={#AppName}
 AppVersion={#AppVersion}
 AppVerName={#AppName} {#AppVersion}
@@ -29,7 +34,7 @@ ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
 MinVersion=10.0.19041
 OutputDir=..\dist
-OutputBaseFilename=PodPeek-Setup-{#AppVersion}
+OutputBaseFilename={#AppName}-Setup-{#AppVersion}
 SetupIconFile=..\Assets\PodPeek.ico
 UninstallDisplayIcon={app}\{#AppExe}
 UninstallDisplayName={#AppName}
@@ -46,11 +51,18 @@ RestartApplications=no
 Name: "english"; MessagesFile: "compiler:Default.isl"
 
 [Tasks]
-Name: "startup"; Description: "Start PodPeek when I sign in to Windows"; GroupDescription: "Options:"
+Name: "startup"; Description: "Start {#AppName} when I sign in to Windows"; GroupDescription: "Options:"
 Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{cm:AdditionalIcons}"; Flags: unchecked
 
+[InstallDelete]
+; Up to version 0.2 the app was a .NET program with about 240 files in this folder
+Type: files; Name: "{app}\*.dll"; Check: HasDotNetVersion
+Type: files; Name: "{app}\createdump.exe"; Check: HasDotNetVersion
+Type: files; Name: "{app}\PodPeek.runtimeconfig.json"
+Type: files; Name: "{app}\PodPeek.deps.json"
+
 [Files]
-Source: "{#SrcDir}\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
+Source: "..\target\release\PodPeek.exe"; DestDir: "{app}"; DestName: "{#AppExe}"; Flags: ignoreversion
 
 [Icons]
 Name: "{autoprograms}\{#AppName}"; Filename: "{app}\{#AppExe}"
@@ -58,7 +70,7 @@ Name: "{autodesktop}\{#AppName}"; Filename: "{app}\{#AppExe}"; Tasks: desktopico
 
 [Registry]
 ; Same entry the "Start with Windows" toggle in the app uses
-Root: HKCU; Subkey: "Software\Microsoft\Windows\CurrentVersion\Run"; ValueType: string; ValueName: "PodPeek"; ValueData: """{app}\{#AppExe}"""; Flags: uninsdeletevalue; Tasks: startup
+Root: HKCU; Subkey: "Software\Microsoft\Windows\CurrentVersion\Run"; ValueType: string; ValueName: "{#AppName}"; ValueData: """{app}\{#AppExe}"""; Flags: uninsdeletevalue; Tasks: startup
 
 [Run]
 Filename: "{app}\{#AppExe}"; Description: "{cm:LaunchProgram,{#AppName}}"; Flags: nowait postinstall skipifsilent
@@ -67,6 +79,11 @@ Filename: "{app}\{#AppExe}"; Description: "{cm:LaunchProgram,{#AppName}}"; Flags
 Filename: "{sys}\taskkill.exe"; Parameters: "/F /IM {#AppExe}"; Flags: runhidden; RunOnceId: "StopPodPeek"
 
 [Code]
+function HasDotNetVersion(): Boolean;
+begin
+  Result := FileExists(ExpandConstant('{app}\PodPeek.deps.json'));
+end;
+
 procedure StopPodPeek();
 var
   ResultCode: Integer;
@@ -86,5 +103,5 @@ procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
 begin
   // The user can enable start-with-Windows from inside the app (not via the installer): remove it on uninstall too
   if CurUninstallStep = usPostUninstall then
-    RegDeleteValue(HKEY_CURRENT_USER, 'Software\Microsoft\Windows\CurrentVersion\Run', 'PodPeek');
+    RegDeleteValue(HKEY_CURRENT_USER, 'Software\Microsoft\Windows\CurrentVersion\Run', '{#AppName}');
 end;

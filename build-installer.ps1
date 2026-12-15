@@ -1,22 +1,26 @@
 # Builds dist\PodPeek-Setup-<version>.exe and dist\PodPeek-<version>-win-x64-portable.zip
-# Needs the .NET 8 SDK and Inno Setup 6.
-#   .\build-installer.ps1 -Version 0.1.0
+# The version comes from Cargo.toml. Needs Rust and Inno Setup 6.
+#   .\build-installer.ps1
 param(
-    [string]$Version = "0.1.0",
-    [string]$Iscc = ""
+    [string]$Iscc = "",
+    # Extra ISCC arguments. This builds a setup that can be tried without touching an installed PodPeek:
+    #   -IsccArgs '/DAppName=PodPeekTest','/DAppGuid=0B1F7C52-5D0E-4C55-9B57-6C1B1B7D7E11'
+    [string[]]$IsccArgs = @()
 )
 
 $ErrorActionPreference = 'Stop'
 $root = $PSScriptRoot
 $dist = Join-Path $root 'dist'
-$app = Join-Path $dist 'PodPeek'
+$exe = Join-Path $root 'target\release\PodPeek.exe'
 
-# 1. Self-contained publish: runs on any Windows 10/11 x64 without installing .NET
-if (Test-Path $app) { Remove-Item $app -Recurse -Force }
-dotnet publish "$root\PodPeek.csproj" -c Release -r win-x64 --self-contained true `
-    -p:Version=$Version -p:SatelliteResourceLanguages=en -p:DebugType=none -p:DebugSymbols=false `
-    -o $app
-if ($LASTEXITCODE -ne 0) { throw "dotnet publish failed" }
+$version = (Select-String -Path "$root\Cargo.toml" -Pattern '^version = "(.+)"').Matches[0].Groups[1].Value
+
+# 1. One exe without dependencies: runs on any Windows 10/11 x64. Run from the root so .cargo\config.toml applies.
+Push-Location $root
+try {
+    cargo build --release --locked
+    if ($LASTEXITCODE -ne 0) { throw "cargo build failed" }
+} finally { Pop-Location }
 
 # 2. Installer
 if (-not $Iscc) {
@@ -39,12 +43,11 @@ try {
 } catch { } finally { $ErrorActionPreference = 'Stop' }
 if ($remote -and $remote -match '^https://') { $url = ($remote -replace '\.git$', '') }
 
-& $Iscc /Qp "/DAppVersion=$Version" "/DAppUrl=$url" "$root\installer\PodPeek.iss"
+& $Iscc /Qp "/DAppVersion=$version" "/DAppUrl=$url" @IsccArgs "$root\installer\PodPeek.iss"
 if ($LASTEXITCODE -ne 0) { throw "ISCC failed" }
 
-# 3. Portable zip (a PodPeek folder inside)
-$zip = Join-Path $dist "PodPeek-$Version-win-x64-portable.zip"
-if (Test-Path $zip) { Remove-Item $zip -Force }
-Compress-Archive -Path $app -DestinationPath $zip
+# 3. Portable zip
+$zip = Join-Path $dist "PodPeek-$version-win-x64-portable.zip"
+Compress-Archive -Path $exe, "$root\LICENSE" -DestinationPath $zip -Force
 
-Get-ChildItem $dist -File | ForEach-Object { "{0}  {1:N1} MB" -f $_.Name, ($_.Length / 1MB) }
+Get-ChildItem $dist -File -Filter "*$version*" | ForEach-Object { "{0}  {1:N1} MB" -f $_.Name, ($_.Length / 1MB) }

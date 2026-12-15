@@ -474,10 +474,9 @@ fn battery_text(charge: &Charge<Option<Reading>>, s: &Strings) -> String {
 }
 
 pub fn strings(language: Language) -> &'static Strings {
-    if language == Language::Vietnamese {
-        &VIETNAMESE
-    } else {
-        &ENGLISH
+    match language {
+        Language::English | Language::System => &ENGLISH,
+        Language::Vietnamese => &VIETNAMESE,
     }
 }
 

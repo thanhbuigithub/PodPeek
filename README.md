@@ -14,11 +14,14 @@ PodPeek is a small tray app that gives your AirPods the polished card you know f
 battery for each earbud and the case, one-click connect, a popup when you open the case near your PC,
 and automatic audio switching. It reads the Bluetooth LE advertisements AirPods already broadcast and talks
 to the standard Windows Bluetooth audio driver, so no extra drivers or Apple software are needed.
+It is written in Rust: one exe of about 1 MB, with nothing else to install.
 
 ## Features
 
 - **Pops up when you open the case** near your PC, with the card sliding up from the bottom of the screen.
-- **Battery** for the left bud, right bud and case, with live charging indicators.
+  Only for the AirPods paired with this PC: other people's AirPods are ignored.
+- **Battery** for the left bud, right bud and case, with live charging indicators. AirPods stop reporting the
+  case while you wear them, so the card keeps the last known value and shows it dimmed.
 - **One-click connect / disconnect**, or press **`Ctrl+Alt+A`** from anywhere.
 - **Switches Windows audio** to your AirPods as soon as they connect.
 - **Pauses media** when you take an earbud out and resumes when you put it back (beta, off by default).
@@ -34,7 +37,8 @@ to the standard Windows Bluetooth audio driver, so no extra drivers or Apple sof
 ## Install
 
 1. Download `PodPeek-Setup-x.y.z.exe` from [Releases](../../releases/latest) and run it.
-   The installer bundles .NET, installs for the current user only and needs no admin rights.
+   It installs for the current user only and needs no admin rights. Updating from an older version keeps your
+   settings.
 2. Pair your AirPods with Windows once: **Settings → Bluetooth & devices → Add device**, then hold the button
    on the back of the case until the light flashes white.
 3. From then on, just open the case near your PC or click the PodPeek icon in the tray.
@@ -68,8 +72,8 @@ Most options are in the card: click **`•••`**. Advanced options live in `%
 
 | Key | Meaning |
 |---|---|
-| `DeviceName` | Name of the headset in Windows. `null` picks the first paired device named "AirPods" or "Beats". Also selectable under **`•••` → Paired headsets**. |
-| `RssiThreshold` | Signal strength in dBm, default `-60`. If someone else's AirPods trigger the popup, raise it to `-50`. If yours don't, lower it to `-70`. |
+| `DeviceName` | Name of the headset in Windows. `null` picks the first paired Apple or Beats headset. Also selectable under **`•••` → Paired headsets**. |
+| `RssiThreshold` | Signal strength in dBm, default `-60`. How close the case has to be to open the card. If yours doesn't trigger it, lower it to `-70`. |
 | `PopupOnLidOpen` | Show the card when the case opens. |
 | `AutoConnectOnLidOpen` | Connect as soon as the case opens. |
 | `AutoSwitchOutput` | Make the headset the default audio output once connected. |
@@ -80,18 +84,23 @@ Most options are in the card: click **`•••`**. Advanced options live in `%
 | `AutoHideSeconds` | How long a card that opened by itself stays up (hovering keeps it open). |
 | `Hotkey` | Global shortcut, e.g. `Ctrl+Alt+A` or `Win+Shift+P`. Use `""` to disable. |
 
-The log is at `%APPDATA%\PodPeek\log.txt`.
+The same folder has the log (`log.txt`) and the last known battery values (`battery.json`). When the case of a
+headset that isn't yours is opened nearby, the log says why no card came up.
 
 ## Limitations
 
-These come from Windows, not PodPeek:
+These come from Windows and Bluetooth:
 
-- Noise control (ANC / Transparency) can't be changed: it needs Apple's private Bluetooth channel, which
-  Windows doesn't expose to regular apps.
+- Noise control (ANC / Transparency) can't be shown or changed. AirPods only talk about it over Apple's private
+  protocol on a Bluetooth L2CAP channel, and Windows lets only kernel drivers open one.
+- AirPods don't say whose they are, only which model. If someone opens the case of *the same model* right next to
+  your PC while yours are neither connected nor in range, the card can still appear.
 - No automatic switching between your iPhone and PC (that requires iCloud).
 - Battery is reported in 10% steps; that's all AirPods broadcast.
 - Call audio sounds poor when the AirPods microphone is in use. That's the Bluetooth hands-free profile on
   Windows; pick your laptop's microphone in your meeting app for better sound.
+
+And one from PodPeek: the card draws itself, so screen readers can't read it and the Tab key doesn't move through it.
 
 ## Help wanted
 
@@ -102,20 +111,23 @@ confirmed. What still needs more devices:
   checked against every case. If the card doesn't appear, put the AirPods in the case, close the lid, run
   `PodPeek.exe --scan 20 scan.txt`, open the lid, and attach a few `raw=...` lines to an [issue](../../issues).
 - **Model names.** Newer models (e.g. code `0x2036`) show up as plain "AirPods". If you know which code belongs
-  to which model, a pull request to `Core/PodModels.cs` is welcome.
+  to which model, a pull request to `src/pods/model.rs` is welcome.
 
 ## Building from source
 
-Requires the [.NET 8 SDK](https://dotnet.microsoft.com/download/dotnet/8.0).
+Requires [Rust](https://rustup.rs) 1.85 or newer with the MSVC toolchain (Visual Studio Build Tools with the
+Windows SDK).
 
 ```powershell
-dotnet run -c Release
+cargo run --release
+cargo test
 ```
 
-To build the installer and the portable zip you also need [Inno Setup 6](https://jrsoftware.org/isinfo.php):
+To build the installer and the portable zip you also need [Inno Setup 6](https://jrsoftware.org/isinfo.php).
+The version comes from `Cargo.toml`:
 
 ```powershell
-.\build-installer.ps1 -Version 0.2.0
+.\build-installer.ps1
 ```
 
 Output goes to `dist\`.
@@ -132,6 +144,13 @@ PodPeek.exe --audio audio.txt    # list Bluetooth audio endpoints (read-only)
 
 Use `--render` while working on the UI instead of opening your AirPods case every time.
 
+To try a build next to an installed PodPeek, give it its own folder for settings and log. It also needs another
+`Hotkey` in that folder's `settings.json`:
+
+```powershell
+$env:PODPEEK_HOME = "$PWD\preview\home"; cargo run --release
+```
+
 To change the app icon, prepare a PNG with a transparent background and run (needs Python with Pillow):
 
 ```powershell
@@ -143,23 +162,24 @@ python tools\make_icon.py build new-icon.png freeform Assets     # write Assets\
 
 | To change | Look in |
 |---|---|
-| Colors | `Themes/Dark.xaml`, `Themes/Light.xaml` |
-| UI text (English / Vietnamese) | `Lang/en.xaml`, `Lang/vi.xaml` |
-| AirPods, case and headphone artwork (vector) | `Art/PodArt.xaml` |
-| Card layout, font sizes, spacing | `UI/CardView.xaml` |
-| Buttons, iOS-style switches and segmented control | `Themes/Controls.xaml` |
-| Slide-in / hide animation | `UI/PodPopup.xaml.cs` (`ShowAt`, `HideAnimated`) |
-| Earbud and battery ring animations | `UI/CardView.xaml.cs` (`PlayIntro`), `UI/BatteryRing.xaml.cs` |
-| When the card appears, button handling | `App.xaml.cs` |
-| Decoding AirPods Bluetooth advertisements | `Core/ProximityMessage.cs`, `Core/AirPodsScanner.cs` |
-| Connect / disconnect / default output | `Core/BluetoothAudio.cs` |
-| Known AirPods / Beats models | `Core/PodModels.cs` |
+| Colors | `src/ui/theme.rs` |
+| UI text (English / Vietnamese) | `src/strings.rs` |
+| AirPods, case and headphone artwork (vector) | `src/ui/art.rs` |
+| Card layout, font sizes, buttons, switches | `src/ui/card.rs` |
+| Window, animations, shadow, auto-hide | `src/ui/popup.rs` |
+| Tray icon | `src/ui/tray.rs` |
+| When the card appears, button handling | `src/app.rs` |
+| Decoding AirPods Bluetooth advertisements | `src/pods/advert.rs` |
+| Which broadcasts are yours, which battery values are kept | `src/pods/tracker.rs` |
+| Known AirPods / Beats models | `src/pods/model.rs` |
+| Connect / disconnect / default output | `src/win/audio.rs` |
+| Paired devices, Bluetooth scan, media control, hotkey | `src/win/` |
 
 ### Adding a language
 
-Copy `Lang/en.xaml` to a new file, translate the values (keep the keys), then add the language to
-`AppLanguage` in `Core/AppSettings.cs`, to `Loc.Apply` in `Shell/Loc.cs` and to the segmented control in
-`UI/CardView.xaml`.
+Add a `Strings` value to `src/strings.rs` (the compiler tells you when a text is missing) and the language to
+`Language` in `src/settings.rs`. The compiler then points to `strings` in `src/app.rs`. Last, add the language to
+`language_row` in `src/ui/card.rs`.
 
 ## Uninstall
 
