@@ -57,6 +57,8 @@ struct Sender {
     last_heard: SystemTime,
     charge: Charge<Option<Level>>,
     /// The open lid has already been dealt with.
+    /// Surely the user's own headset, so opening its case shows the card even while connected.
+    trusted: bool,
     lid_handled: bool,
 }
 
@@ -83,6 +85,10 @@ impl Tracker {
         *self = Tracker { own, charge, ..Tracker::new(self.near_dbm) };
     }
 
+    pub fn own(&self) -> Own {
+        self.own
+    }
+
     pub fn set_connected(&mut self, connected: bool, now: SystemTime) {
         if connected != self.connected_at.is_some() {
             self.connected_at = connected.then_some(now);
@@ -96,7 +102,9 @@ impl Tracker {
     }
 
     pub fn observe(&mut self, ad: &Advert) -> Result<Vec<PodEvent>, Ignored> {
-        self.accept(ad)?;
+        let in_use = self.connected_at.is_some_and(|t| since(t, ad.at) > CONNECT_GRACE);
+        // A case picked up out of nowhere while mine is connected may be the same model in someone else's hands.
+        let trusted = self.accept(ad)? || !in_use || ad.in_ear_count() > 0;
 
         let mut events = Vec::new();
 
@@ -105,8 +113,7 @@ impl Tracker {
         let near = ad.rssi >= self.near_dbm;
         if ad.case_open() && near && !lid_was_handled {
             let just_opened = self.last_case_opening.is_some_and(|t| since(t, ad.at) < LID_DEBOUNCE);
-            let in_use = self.connected_at.is_some_and(|t| since(t, ad.at) > CONNECT_GRACE);
-            if !just_opened && !in_use {
+            if !just_opened && trusted {
                 self.last_case_opening = Some(ad.at);
                 events.push(PodEvent::CaseOpened);
             }
@@ -124,12 +131,14 @@ impl Tracker {
             address: ad.address,
             last_heard: ad.at,
             charge: ad.charge,
+            trusted,
             lid_handled: ad.case_open() && (near || lid_was_handled),
         });
         Ok(events)
     }
 
-    fn accept(&self, ad: &Advert) -> Result<(), Ignored> {
+    /// Is this the user's headset? `Ok(true)` if it carries on from a sender that was already trusted.
+    fn accept(&self, ad: &Advert) -> Result<bool, Ignored> {
         match self.own {
             Own::Nothing => return Err(Ignored::NotPaired),
             Own::Model(model) if model != ad.model => return Err(Ignored::OtherModel),
@@ -140,14 +149,14 @@ impl Tracker {
             let active = since(sender.last_heard, ad.at) < SENDER_TIMEOUT;
             // The other pod, or the same pod after an address change, still reports the same batteries.
             if sender.address == ad.address || (active && same_batteries(&sender.charge, &ad.charge)) {
-                return Ok(());
+                return Ok(sender.trusted);
             }
             if active {
                 return Err(Ignored::OtherSender);
             }
         }
         if ad.rssi >= self.near_dbm {
-            Ok(())
+            Ok(false)
         } else {
             Err(Ignored::TooFar)
         }
@@ -334,6 +343,14 @@ mod tests {
         let mut s = Scene::mine();
         s.connect(true).wait(120);
         assert_eq!(s.hear(CASE_OPEN, 9, -35), Ok(vec![]));
+        assert_eq!(s.wait(60).hear(CASE_OPEN, 9, -35), Ok(vec![]), "hearing it again proves nothing");
+    }
+
+    #[test]
+    fn putting_my_connected_pods_back_shows_the_card() {
+        let mut s = Scene::mine();
+        s.connect(true).wait(60).hear(WORN, 1, -50).unwrap();
+        assert!(s.wait(600).hear(CASE_OPEN, 1, -50).unwrap().contains(&PodEvent::CaseOpened));
     }
 
     #[test]

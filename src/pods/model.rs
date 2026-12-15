@@ -1,7 +1,15 @@
+use std::fmt;
+
 /// Model code in the Bluetooth LE packet. It is also the Bluetooth product id that Windows records when
 /// the headset is paired, which is how the app recognizes the user's own headset.
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+#[derive(Clone, Copy, PartialEq, Eq)]
 pub struct ModelId(pub u16);
+
+impl fmt::Debug for ModelId {
+    fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
+        write!(f, "0x{:04X}", self.0)
+    }
+}
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum PodKind {

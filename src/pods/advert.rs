@@ -6,6 +6,9 @@ use super::{ModelId, PodKind};
 pub const APPLE_COMPANY_ID: u16 = 0x004C;
 
 const PROXIMITY_PAIRING: u8 = 0x07;
+/// Block 0x07 comes in other lengths and formats too. Read as a battery packet, they give made-up values.
+const PAYLOAD_LENGTH: u8 = 0x19;
+const PAIRED: u8 = 0x01;
 
 /// Battery values of one headset: two buds and a case, or a single battery.
 #[derive(Clone, Copy, PartialEq, Eq, Debug, serde::Serialize, serde::Deserialize)]
@@ -45,7 +48,8 @@ impl Advert {
     ///
     /// ```text
     /// [0]  0x07   block type
-    /// [1]         length of the rest
+    /// [1]         0x19 length of the rest
+    /// [2]         0x01 already paired with something
     /// [3..4]      model code, little-endian
     /// [5]         status: 0x02 sender in ear, 0x04 both in case, 0x08 other pod in ear,
     ///             0x20 sender is the left pod, 0x40 sender in case
@@ -59,7 +63,7 @@ impl Advert {
     /// ```
     pub fn parse(data: &[u8], address: u64, rssi: i16, at: SystemTime) -> Option<Advert> {
         let block = find_block(data, PROXIMITY_PAIRING)?;
-        let &[_, _, _, model_lo, model_hi, status, pods, case, lid, ..] = block else {
+        let &[_, PAYLOAD_LENGTH, PAIRED, model_lo, model_hi, status, pods, case, lid, ..] = block else {
             return None;
         };
 
@@ -162,6 +166,12 @@ mod tests {
     fn headphones_have_one_battery() {
         let ad = parse("0719010A2020F600000004").unwrap();
         assert_eq!(ad.charge, Charge::Headphones(at(60)));
+    }
+
+    #[test]
+    fn the_same_block_in_another_format_is_not_a_headset() {
+        // Captured from an unknown Apple device nearby. Version 0.2 showed it as "AirPods" with a case at 100%.
+        assert_eq!(parse("071106C69DB7709A966290"), None);
     }
 
     #[test]

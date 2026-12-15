@@ -186,7 +186,7 @@ impl Tracker {
                 self.state().reported = Some(headsets.clone());
                 for Headset { name, product, connected, .. } in &headsets {
                     log(format!(
-                        "Paired: {name} ({product:04X?}, {})",
+                        "Paired: {name} ({product:?}, {})",
                         if *connected { "connected" } else { "not connected" }
                     ));
                 }
