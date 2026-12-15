@@ -125,6 +125,7 @@ dependencies = [
  "serde_json",
  "windows",
  "windows-future",
+ "windows-numerics",
  "winresource",
 ]
 
