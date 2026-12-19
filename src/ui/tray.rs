@@ -52,8 +52,9 @@ impl Tray {
             *slot = unit;
         }
         unsafe {
-            let action = if self.shown.is_some() { NIM_MODIFY } else { NIM_ADD };
-            if Shell_NotifyIconW(action, &data).as_bool() {
+            // Windows can say that the icon is gone, or that adding it failed, while it is still there. Adding it
+            // again fails then.
+            if Shell_NotifyIconW(NIM_MODIFY, &data).as_bool() || Shell_NotifyIconW(NIM_ADD, &data).as_bool() {
                 self.shown = Some(look);
             }
             let _ = DestroyIcon(self.icon);
@@ -61,7 +62,7 @@ impl Tray {
         self.icon = icon;
     }
 
-    /// Explorer restarted and forgot the icon.
+    /// Explorer restarted, so the icon has to be shown again.
     pub fn forget(&mut self) {
         self.shown = None;
     }

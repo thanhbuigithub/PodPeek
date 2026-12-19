@@ -276,7 +276,8 @@ impl Popup {
     }
 
     fn restart_auto_hide(&mut self) {
-        self.hide_at = (!self.auto_hide.is_zero()).then(|| Instant::now() + self.auto_hide);
+        let wanted = self.state == State::Shown && !self.auto_hide.is_zero();
+        self.hide_at = wanted.then(|| Instant::now() + self.auto_hide);
     }
 
     fn pointer_is_inside(&self) -> bool {

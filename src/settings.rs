@@ -2,21 +2,27 @@ use std::path::PathBuf;
 use std::{fs, io};
 
 use serde::{Deserialize, Serialize};
+use serde_json::{Map, Value};
 
 use crate::home::{self, log};
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Default, Serialize, Deserialize)]
 pub enum Placement {
     #[default]
+    #[serde(alias = "bottomCenter", alias = "bottomcenter")]
     BottomCenter,
+    #[serde(alias = "bottomRight", alias = "bottomright")]
     BottomRight,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Default, Serialize, Deserialize)]
 pub enum Theme {
     #[default]
+    #[serde(alias = "system")]
     System,
+    #[serde(alias = "light")]
     Light,
+    #[serde(alias = "dark")]
     Dark,
 }
 
@@ -24,8 +30,11 @@ pub enum Theme {
 pub enum Language {
     /// Vietnamese when Windows is in Vietnamese, English otherwise.
     #[default]
+    #[serde(alias = "system")]
     System,
+    #[serde(alias = "english")]
     English,
+    #[serde(alias = "vietnamese")]
     Vietnamese,
 }
 
@@ -91,8 +100,19 @@ impl Settings {
         }
     }
 
+    /// One value that makes no sense leaves the others alone.
     fn parse(text: &str) -> serde_json::Result<Settings> {
-        serde_json::from_str(&plain_json(text))
+        let file: Map<String, Value> = serde_json::from_str(&plain_json(text))?;
+        let mut settings = Settings::default();
+        for (key, value) in file {
+            let mut all = serde_json::to_value(&settings)?;
+            all[&key] = value;
+            match serde_json::from_value(all) {
+                Ok(changed) => settings = changed,
+                Err(error) => log(format!("Ignored {key} in settings.json: {error}")),
+            }
+        }
+        Ok(settings)
     }
 
     pub fn save(&self) {
@@ -176,8 +196,17 @@ mod tests {
     }
 
     #[test]
+    fn one_wrong_value_does_not_reset_the_others() {
+        let settings = Settings::parse(
+            "{ \"RssiThreshold\": -50, \"Theme\": \"Purple\", \"AutoHideSeconds\": -1, \"Hotkey\": null, \"New\": 1, \"Language\": \"vietnamese\" }",
+        )
+        .unwrap();
+        let expected = Settings { rssi_threshold: -50, language: Language::Vietnamese, ..Settings::default() };
+        assert_eq!(settings, expected);
+    }
+
+    #[test]
     fn rejects_a_broken_file() {
-        assert!(Settings::parse("{ \"Theme\": \"Purple\" }").is_err());
         assert!(Settings::parse("{ \"Theme\": ").is_err());
     }
 }

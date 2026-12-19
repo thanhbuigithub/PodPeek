@@ -7,7 +7,8 @@
 #ifndef AppUrl
   #define AppUrl "https://github.com"
 #endif
-; A different name and id give a test setup that leaves an installed PodPeek alone
+; A different name and id give a test setup with its own folder and uninstaller. It still shares the settings and
+; the "start with Windows" entry with an installed PodPeek.
 #ifndef AppName
   #define AppName "PodPeek"
 #endif

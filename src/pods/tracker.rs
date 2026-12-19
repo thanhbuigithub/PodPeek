@@ -6,6 +6,10 @@ use super::{Advert, Charge, Level, ModelId};
 
 /// A sender that has been quiet for this long has stopped (or changed its random address).
 const SENDER_TIMEOUT: Duration = Duration::from_secs(10);
+/// While the headset is connected it is somewhere near, so only a longer silence means it has to be found again.
+const LOST_TIMEOUT: Duration = Duration::from_secs(120);
+/// A headset that connects this soon after its case was open near the PC is the one that was heard.
+const OPENED_RECENTLY: Duration = Duration::from_secs(60);
 /// A closed case makes AirPods go quiet. The first packet after this long counts as a new lid opening.
 const LID_TIMEOUT: Duration = Duration::from_secs(15);
 /// At most one "case opened" per this long.
@@ -39,7 +43,7 @@ pub enum PodEvent {
 pub enum Ignored {
     NotPaired,
     OtherModel,
-    /// Same model, but the user's headset is already being heard from another address.
+    /// The right model, but it can't be the user's own.
     OtherSender,
     TooFar,
 }
@@ -52,14 +56,22 @@ pub struct Reading {
     pub at: SystemTime,
 }
 
+/// The headset being followed. Broadcasts don't say whose they are, so this is a guess until it is confirmed.
 struct Sender {
     address: u64,
     last_heard: SystemTime,
-    charge: Charge<Option<Level>>,
-    /// Surely the user's own headset, so opening its case shows the card even while connected.
-    trusted: bool,
+    rssi: i16,
+    /// Last time its case was open near the PC.
+    opened_at: Option<SystemTime>,
+    /// Its case was open here when the user's headset connected.
+    confirmed: bool,
     /// The open lid has already been dealt with.
     lid_handled: bool,
+}
+
+enum Source {
+    Followed,
+    Newcomer,
 }
 
 /// Follows the user's own headset through the broadcasts of every headset in range.
@@ -90,9 +102,17 @@ impl Tracker {
     }
 
     pub fn set_connected(&mut self, connected: bool, now: SystemTime) {
-        if connected != self.connected_at.is_some() {
-            self.connected_at = connected.then_some(now);
-            self.in_ear = None;
+        if connected == self.connected_at.is_some() {
+            return;
+        }
+        self.connected_at = connected.then_some(now);
+        self.in_ear = None;
+        if connected {
+            let opened_here = |s: &Sender| s.opened_at.is_some_and(|at| since(at, now) < OPENED_RECENTLY);
+            self.sender = self.sender.take().filter(|s| s.confirmed || opened_here(s));
+            if let Some(sender) = &mut self.sender {
+                sender.confirmed = true;
+            }
         }
     }
 
@@ -103,20 +123,23 @@ impl Tracker {
 
     pub fn observe(&mut self, ad: &Advert) -> Result<Vec<PodEvent>, Ignored> {
         let in_use = self.connected_at.is_some_and(|t| since(t, ad.at) > CONNECT_GRACE);
-        // A case picked up out of nowhere while mine is connected may be the same model in someone else's hands.
-        let trusted = self.accept(ad)? || !in_use || ad.in_ear_count() > 0;
-
+        let known = match self.identify(ad, in_use)? {
+            Source::Followed => self.sender.take(),
+            Source::Newcomer => {
+                self.in_ear = None;
+                None
+            }
+        };
         let mut events = Vec::new();
 
-        let lid_was_handled =
-            self.sender.as_ref().is_some_and(|s| s.lid_handled && since(s.last_heard, ad.at) < LID_TIMEOUT);
-        let near = ad.rssi >= self.near_dbm;
-        if ad.case_open() && near && !lid_was_handled {
-            let just_opened = self.last_case_opening.is_some_and(|t| since(t, ad.at) < LID_DEBOUNCE);
-            if !just_opened && trusted {
-                self.last_case_opening = Some(ad.at);
-                events.push(PodEvent::CaseOpened);
-            }
+        let opened = ad.case_open() && ad.rssi >= self.near_dbm;
+        let connecting = self.connected_at.is_some() && !in_use;
+        let confirmed = known.as_ref().is_some_and(|s| s.confirmed) || (opened && connecting);
+        let lid_was_handled = known.as_ref().is_some_and(|s| s.lid_handled && since(s.last_heard, ad.at) < LID_TIMEOUT);
+        let just_opened = self.last_case_opening.is_some_and(|t| since(t, ad.at) < LID_DEBOUNCE);
+        if opened && !lid_was_handled && !just_opened && (confirmed || !in_use) {
+            self.last_case_opening = Some(ad.at);
+            events.push(PodEvent::CaseOpened);
         }
 
         let in_ear = ad.in_ear_count();
@@ -130,37 +153,67 @@ impl Tracker {
         self.sender = Some(Sender {
             address: ad.address,
             last_heard: ad.at,
-            charge: ad.charge,
-            trusted,
-            lid_handled: ad.case_open() && (near || lid_was_handled),
+            rssi: ad.rssi,
+            opened_at: if opened { Some(ad.at) } else { known.and_then(|s| s.opened_at) },
+            confirmed,
+            lid_handled: opened || (ad.case_open() && lid_was_handled),
         });
         Ok(events)
     }
 
-    /// Is this the user's headset? `Ok(true)` if it carries on from a sender that was already trusted.
-    fn accept(&self, ad: &Advert) -> Result<bool, Ignored> {
+    /// Is this the headset being followed, or one to follow from now on?
+    fn identify(&self, ad: &Advert, in_use: bool) -> Result<Source, Ignored> {
         match self.own {
             Own::Nothing => return Err(Ignored::NotPaired),
             Own::Model(model) if model != ad.model => return Err(Ignored::OtherModel),
             Own::Model(_) | Own::AnyModel => {}
         }
+        let near = ad.rssi >= self.near_dbm;
+        let in_case = ad.any_in_case && ad.in_ear_count() == 0;
 
         if let Some(sender) = &self.sender {
-            let active = since(sender.last_heard, ad.at) < SENDER_TIMEOUT;
-            // The other pod, or the same pod after an address change, still reports the same batteries.
-            if sender.address == ad.address || (active && same_batteries(&sender.charge, &ad.charge)) {
-                return Ok(sender.trusted);
+            if sender.address == ad.address {
+                return Ok(Source::Followed);
             }
-            if active {
+            let silence = since(sender.last_heard, ad.at);
+            // The sending pod hands over to the other one when it is taken out, and addresses change now and then.
+            // The batteries stay what they were, and pods don't jump from the ears into a case.
+            let drift = if silence < SENDER_TIMEOUT { 0 } else { 10 };
+            let jumped = in_case && self.in_ear.is_some_and(|worn| worn > 0);
+            if silence < LOST_TIMEOUT && !jumped && self.same_batteries(ad, drift) {
+                return Ok(Source::Followed);
+            }
+            let patience = if in_use { LOST_TIMEOUT } else { SENDER_TIMEOUT };
+            let better_guess = !in_use && !sender.confirmed && near && ad.case_open() && ad.rssi > sender.rssi;
+            if silence < patience && !better_guess {
                 return Err(Ignored::OtherSender);
             }
         }
-        if ad.rssi >= self.near_dbm {
-            Ok(false)
-        } else {
-            Err(Ignored::TooFar)
+        if !near {
+            return Err(Ignored::TooFar);
         }
+        // The user's headset is connected, so it isn't the one in a case that turns up now.
+        if in_use && in_case {
+            return Err(Ignored::OtherSender);
+        }
+        Ok(Source::Newcomer)
     }
+
+    /// Compares the earbuds only: the case is often unknown. Unknown on both sides proves nothing.
+    fn same_batteries(&self, ad: &Advert, drift: u8) -> bool {
+        let differences = match (&self.charge, &ad.charge) {
+            (Some(Charge::Earbuds { left: l, right: r, .. }), Charge::Earbuds { left, right, .. }) => {
+                [difference(l, left), difference(r, right)]
+            }
+            (Some(Charge::Headphones(known)), Charge::Headphones(heard)) => [difference(known, heard), None],
+            _ => [None, None],
+        };
+        differences.iter().any(Option::is_some) && differences.iter().flatten().all(|d| *d <= drift)
+    }
+}
+
+fn difference(known: &Option<Reading>, heard: &Option<Level>) -> Option<u8> {
+    Some(known.as_ref()?.percent.abs_diff(heard.as_ref()?.percent))
 }
 
 /// The clock can jump backwards, which counts as no time at all.
@@ -185,20 +238,6 @@ fn merge(known: Option<Charge<Option<Reading>>>, ad: &Advert) -> Charge<Option<R
     }
 }
 
-fn same_batteries(a: &Charge<Option<Level>>, b: &Charge<Option<Level>>) -> bool {
-    let close = |a: &Option<Level>, b: &Option<Level>| match (a, b) {
-        (Some(a), Some(b)) => a.percent.abs_diff(b.percent) <= 10,
-        _ => true,
-    };
-    match (a, b) {
-        (Charge::Earbuds { left: l1, right: r1, case: c1 }, Charge::Earbuds { left: l2, right: r2, case: c2 }) => {
-            close(l1, l2) && close(r1, r2) && close(c1, c2)
-        }
-        (Charge::Headphones(a), Charge::Headphones(b)) => close(a, b),
-        _ => false,
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -207,6 +246,8 @@ mod tests {
     const WORN: &str = "07190136200B878F110004"; // captured from real AirPods: 80 / 70, case unknown
     const CASE_OPEN: &str = "0719013620448735110004"; // both in case, lid open, 80 / 70, case 50
     const CASE_SHUT: &str = "0719013620448735190004";
+    const THEIRS_WORN: &str = "071901362003238F110004"; // same model, 30 / 20 the other way round
+    const THEIRS_OPEN: &str = "0719013620443231110004"; // same model, 30 / 20, case 10, lid open
 
     struct Scene {
         tracker: Tracker,
@@ -329,28 +370,97 @@ mod tests {
         assert_eq!(Scene::new(Own::AnyModel).hear(CASE_OPEN, 1, -30), Ok(vec![PodEvent::CaseOpened]));
     }
 
-    #[test]
-    fn the_same_model_next_to_mine_is_ignored_while_mine_is_heard() {
+    /// My case is opened, the pods connect and go in my ears.
+    fn in_use() -> Scene {
         let mut s = Scene::mine();
-        s.connect(true).hear(WORN, 1, -58).unwrap();
-        let stranger = "0719013620443231110004"; // 30 / 20, case 10, lid open
-        assert_eq!(s.wait(2).hear(stranger, 9, -35), Err(Ignored::OtherSender));
+        s.hear(CASE_OPEN, 1, -45).unwrap();
+        s.wait(5).connect(true).wait(15).hear(WORN, 1, -58).unwrap();
+        s
+    }
+
+    #[test]
+    fn a_stranger_with_my_model_changes_nothing_while_mine_is_in_use() {
+        for silence in [0, 11, 60, 119] {
+            for theirs in [THEIRS_WORN, THEIRS_OPEN] {
+                let mut s = in_use();
+                assert_eq!(
+                    s.wait(silence).hear(theirs, 9, -35),
+                    Err(Ignored::OtherSender),
+                    "{theirs} after {silence} s"
+                );
+                assert_eq!(s.percents(), [Some(80), Some(70), Some(50)]);
+                assert_eq!(s.wait(1).hear(WORN, 1, -66), Ok(vec![]));
+            }
+        }
+    }
+
+    #[test]
+    fn a_strangers_case_with_nearly_my_battery_is_still_a_strangers() {
+        let (full_worn, full_case) = ("07190136200BAA8F110004", "0719013620449A35110004");
+        let mut s = in_use();
+        s.hear(full_worn, 1, -58).unwrap();
+        for silence in [1, 11] {
+            assert_eq!(s.wait(silence).hear(full_case, 9, -35), Err(Ignored::OtherSender));
+        }
+    }
+
+    #[test]
+    fn a_packet_without_battery_values_does_not_open_the_door() {
+        let mut s = in_use();
+        s.hear("07190136200BFF8F110004", 1, -58).unwrap();
+        assert_eq!(s.wait(1).hear(THEIRS_OPEN, 9, -35), Err(Ignored::OtherSender));
+        assert_eq!(s.percents(), [Some(80), Some(70), Some(50)]);
+    }
+
+    #[test]
+    fn someone_elses_case_never_opens_the_card_while_mine_is_connected() {
+        let mut s = Scene::mine();
+        s.connect(true).wait(120);
+        assert_eq!(s.hear(CASE_OPEN, 9, -35), Err(Ignored::OtherSender));
+        s.wait(60).hear(THEIRS_WORN, 9, -50).unwrap();
+        assert_eq!(
+            s.wait(60).hear(THEIRS_OPEN, 9, -35),
+            Ok(vec![PodEvent::EarbudRemoved]),
+            "heard, but never confirmed"
+        );
+    }
+
+    #[test]
+    fn my_case_gets_the_card_even_if_a_stranger_was_heard_first() {
+        let mut s = Scene::mine();
+        s.hear(THEIRS_WORN, 9, -55).unwrap();
+        assert_eq!(s.wait(1).hear(CASE_OPEN, 1, -40), Ok(vec![PodEvent::CaseOpened]));
+        s.wait(5).connect(true).wait(15).hear(WORN, 1, -58).unwrap();
+        assert_eq!(s.wait(1).hear(THEIRS_OPEN, 9, -40), Err(Ignored::OtherSender));
+        assert_eq!(s.percents(), [Some(80), Some(70), Some(50)]);
+    }
+
+    #[test]
+    fn connecting_forgets_a_stranger_heard_before() {
+        let mut s = Scene::mine();
+        s.hear(THEIRS_WORN, 9, -55).unwrap();
+        s.wait(1).connect(true).wait(1).hear(WORN, 1, -58).unwrap();
         assert_eq!(s.percents(), [Some(80), Some(70), None]);
     }
 
     #[test]
-    fn no_card_for_the_same_model_while_mine_is_connected_but_quiet() {
-        let mut s = Scene::mine();
-        s.connect(true).wait(120);
-        assert_eq!(s.hear(CASE_OPEN, 9, -35), Ok(vec![]));
-        assert_eq!(s.wait(60).hear(CASE_OPEN, 9, -35), Ok(vec![]), "hearing it again proves nothing");
+    fn putting_my_connected_pods_back_shows_the_card() {
+        let mut s = in_use();
+        assert!(s.wait(600).hear(CASE_OPEN, 1, -50).unwrap().contains(&PodEvent::CaseOpened));
+
+        let mut s = in_use();
+        s.wait(11).hear(WORN, 2, -70).unwrap();
+        assert!(
+            s.wait(600).hear(CASE_OPEN, 2, -50).unwrap().contains(&PodEvent::CaseOpened),
+            "after an address change"
+        );
     }
 
     #[test]
-    fn putting_my_connected_pods_back_shows_the_card() {
-        let mut s = Scene::mine();
-        s.connect(true).wait(60).hear(WORN, 1, -50).unwrap();
-        assert!(s.wait(600).hear(CASE_OPEN, 1, -50).unwrap().contains(&PodEvent::CaseOpened));
+    fn the_other_pod_takes_over_at_once_when_the_sending_pod_is_taken_out() {
+        let left_only = "071901362023788F110004"; // captured in the same second as WORN
+        let mut s = in_use();
+        assert_eq!(s.wait(1).hear(left_only, 2, -71), Ok(vec![PodEvent::EarbudRemoved]));
     }
 
     #[test]
@@ -358,13 +468,6 @@ mod tests {
         let mut s = Scene::mine();
         s.connect(true).wait(1);
         assert_eq!(s.hear(CASE_OPEN, 1, -50), Ok(vec![PodEvent::CaseOpened]));
-    }
-
-    #[test]
-    fn follows_my_headset_across_an_address_change() {
-        let mut s = Scene::mine();
-        s.hear(WORN, 1, -50).unwrap();
-        assert_eq!(s.wait(1).hear(WORN, 2, -70), Ok(vec![]));
     }
 
     #[test]

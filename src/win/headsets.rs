@@ -59,9 +59,15 @@ impl Monitor {
             Ok(())
         }))?;
         let weak = Arc::downgrade(&tracker);
-        watcher.Updated(&TypedEventHandler::new(move |_, _| {
+        watcher.Updated(&TypedEventHandler::new(move |_, info: Ref<DeviceInformationUpdate>| {
+            let id = info.ok()?.Id()?;
             if let Some(tracker) = weak.upgrade() {
-                tracker.refresh();
+                // Opening it failed before, so try again
+                if !tracker.state().devices.contains_key(&id) {
+                    Tracker::added(&weak, id);
+                } else {
+                    tracker.refresh();
+                }
             }
             Ok(())
         }))?;

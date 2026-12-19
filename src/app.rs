@@ -37,6 +37,8 @@ type Phrase = fn(&Strings) -> &'static str;
 
 #[derive(Clone, Copy, PartialEq, Debug)]
 enum Link {
+    /// Windows has not listed the paired devices yet.
+    Unknown,
     NotPaired,
     Disconnected,
     /// Asked for, and given up on at this time.
@@ -48,7 +50,7 @@ enum Link {
 impl Link {
     fn status(self) -> Status {
         match self {
-            Link::NotPaired => Status::NotPaired,
+            Link::Unknown | Link::NotPaired => Status::NotPaired,
             Link::Disconnected => Status::Disconnected,
             Link::Connecting(_) => Status::Connecting,
             Link::Connected => Status::Connected,
@@ -63,6 +65,11 @@ impl Link {
             Link::Disconnecting(until) if actual == Link::Connected && now < until => self,
             _ => actual,
         }
+    }
+
+    /// Did the headset connect just now? One that was connected before PodPeek started did not.
+    fn becomes_connected(self, now: Link) -> bool {
+        now == Link::Connected && matches!(self, Link::NotPaired | Link::Disconnected | Link::Connecting(_))
     }
 }
 
@@ -103,7 +110,7 @@ pub fn run() -> Result<()> {
     let mut app = App {
         tracker: Tracker::new(settings.rssi_threshold),
         headsets: Vec::new(),
-        link: Link::NotPaired,
+        link: Link::Unknown,
         notice: None,
         followed: None,
         saved: Memory::load(),
@@ -225,7 +232,7 @@ impl App {
     fn perform(&mut self, action: Action) {
         match action {
             Action::Primary => match self.link {
-                Link::NotPaired => open("ms-settings:bluetooth"),
+                Link::Unknown | Link::NotPaired => open("ms-settings:bluetooth"),
                 Link::Disconnected => self.connect(),
                 Link::Connected => self.disconnect(),
                 Link::Connecting(_) | Link::Disconnecting(_) => {}
@@ -288,7 +295,7 @@ impl App {
 
         let before = self.link;
         self.follow_link();
-        if matches!(before, Link::Disconnected | Link::Connecting(_)) && self.link == Link::Connected {
+        if before.becomes_connected(self.link) {
             self.on_connected();
         }
     }
@@ -501,7 +508,10 @@ fn palette(theme: Theme) -> &'static Palette {
 fn choose<'a>(headsets: &'a [Headset], preferred: Option<&str>) -> Option<&'a Headset> {
     match preferred.map(str::trim).filter(|name| !name.is_empty()) {
         Some(name) => headsets.iter().find(|h| h.name.to_lowercase() == name.to_lowercase()),
-        None => headsets.iter().find(|h| own_broadcasts(h) != Own::Nothing),
+        None => {
+            let by_product = headsets.iter().find(|h| own_broadcasts(h) != Own::Nothing);
+            by_product.or_else(|| headsets.iter().find(|h| looks_like_airpods(&h.name)))
+        }
     }
 }
 
@@ -554,6 +564,20 @@ mod tests {
         assert_eq!(chosen(&all, Some("wh-1000xm5")), Some("WH-1000XM5"));
         assert_eq!(chosen(&all, Some("AirPods")), None);
         assert_eq!(chosen(&all[..2], None), None);
+        let with_copy = [headset("AirPods Pro", Product::Other), all[2].clone()];
+        assert_eq!(chosen(&with_copy[..1], None), Some("AirPods Pro"));
+        assert_eq!(chosen(&with_copy, None), Some("Tai nghe của tôi"));
+    }
+
+    #[test]
+    fn only_a_new_connection_switches_the_output() {
+        for before in [Link::NotPaired, Link::Disconnected, Link::Connecting(Instant::now())] {
+            assert!(before.becomes_connected(Link::Connected));
+            assert!(!before.becomes_connected(Link::Disconnected));
+        }
+        for before in [Link::Unknown, Link::Connected, Link::Disconnecting(Instant::now())] {
+            assert!(!before.becomes_connected(Link::Connected));
+        }
     }
 
     #[test]

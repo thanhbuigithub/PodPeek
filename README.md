@@ -81,7 +81,7 @@ Most options are in the card: click **`•••`**. Advanced options live in `%
 | `Placement` | `BottomCenter` (like iPhone) or `BottomRight`. |
 | `Theme` | `System`, `Light` or `Dark`. |
 | `Language` | `System`, `English` or `Vietnamese`. |
-| `AutoHideSeconds` | How long a card that opened by itself stays up (hovering keeps it open). |
+| `AutoHideSeconds` | How long a card that opened by itself stays up (hovering keeps it open). `0` keeps it until you close it. |
 | `Hotkey` | Global shortcut, e.g. `Ctrl+Alt+A` or `Win+Shift+P`. Use `""` to disable. |
 
 The same folder has the log (`log.txt`) and the last known battery values (`battery.json`). When the case of a
@@ -93,8 +93,9 @@ These come from Windows and Bluetooth:
 
 - Noise control (ANC / Transparency) can't be shown or changed. AirPods only talk about it over Apple's private
   protocol on a Bluetooth L2CAP channel, and Windows lets only kernel drivers open one.
-- AirPods don't say whose they are, only which model. If someone opens the case of *the same model* right next to
-  your PC while yours are neither connected nor in range, the card can still appear.
+- AirPods don't say whose they are, only which model. While yours aren't connected, someone opening a case of *the
+  same model* right next to your PC can still bring up the card, and the battery shown can be theirs until yours
+  are heard. Other models are always ignored.
 - No automatic switching between your iPhone and PC (that requires iCloud).
 - Battery is reported in 10% steps; that's all AirPods broadcast.
 - Call audio sounds poor when the AirPods microphone is in use. That's the Bluetooth hands-free profile on
