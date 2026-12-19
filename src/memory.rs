@@ -11,7 +11,6 @@ use crate::pods::{Charge, Reading};
 
 #[derive(Clone, PartialEq, Debug, Serialize, Deserialize)]
 pub struct Memory {
-    /// Bluetooth address of the headset the values belong to.
     pub address: u64,
     pub charge: Charge<Option<Reading>>,
 }

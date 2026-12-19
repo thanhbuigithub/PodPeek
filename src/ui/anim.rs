@@ -21,7 +21,6 @@ impl Ease {
     }
 }
 
-/// A value on its way to another one.
 #[derive(Clone, Copy)]
 pub struct Tween {
     from: f32,
@@ -32,7 +31,6 @@ pub struct Tween {
 }
 
 impl Tween {
-    /// A value that stays put.
     pub fn at(value: f32) -> Tween {
         Tween { from: value, to: value, start: Instant::now(), length: Duration::ZERO, ease: Ease::Out }
     }

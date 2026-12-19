@@ -32,7 +32,6 @@ const HOUSEKEEPING: Duration = Duration::from_secs(15);
 /// The audio endpoint shows up a few seconds after the Bluetooth link.
 const ENDPOINT_ATTEMPTS: u32 = 12;
 
-/// Picks a text in the current language.
 type Phrase = fn(&Strings) -> &'static str;
 
 #[derive(Clone, Copy, PartialEq, Debug)]
@@ -150,7 +149,6 @@ impl App {
         }
     }
 
-    /// Sleeps until a message arrives or something is due.
     fn wait(&self) {
         let due = [self.link_deadline(), self.notice.map(|(_, until)| until), self.popup.deadline()];
         let next = due.into_iter().flatten().fold(self.next_housekeeping, Instant::min);
@@ -272,8 +270,6 @@ impl App {
         self.settings.save();
     }
 
-    // ───────────── The user's headset ─────────────
-
     fn headset(&self) -> Option<&Headset> {
         choose(&self.headsets, self.settings.device_name.as_deref())
     }
@@ -355,8 +351,6 @@ impl App {
         thread::spawn(move || post(Msg::DisconnectSent(audio::disconnect(&name))));
     }
 
-    // ───────────── Broadcasts ─────────────
-
     fn on_advert(&mut self, advert: &Advert) {
         let events = match self.tracker.observe(advert) {
             Ok(events) => events,
@@ -385,7 +379,6 @@ impl App {
         }
     }
 
-    /// Leaves a trace when someone else's case is opened nearby: it explains why no card came up.
     fn log_stranger(&mut self, advert: &Advert, reason: Ignored) {
         let quiet = self.stranger_logged_at.is_none_or(|at| at.elapsed() > Duration::from_secs(20));
         if advert.case_open() && quiet {
@@ -404,8 +397,6 @@ impl App {
             }
         }
     }
-
-    // ───────────── What to show ─────────────
 
     fn language(&self) -> Language {
         match self.settings.language {
@@ -515,7 +506,6 @@ fn choose<'a>(headsets: &'a [Headset], preferred: Option<&str>) -> Option<&'a He
     }
 }
 
-/// Which broadcasts belong to a paired headset.
 fn own_broadcasts(headset: &Headset) -> Own {
     match headset.product {
         // Apple numbers its headsets 0x20xx. Phones and keyboards do not send these broadcasts.

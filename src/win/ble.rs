@@ -12,7 +12,6 @@ use windows::Storage::Streams::DataReader;
 
 use crate::home::log;
 
-/// Manufacturer data of one Bluetooth LE advertisement.
 pub struct Packet {
     pub company: u16,
     pub data: Vec<u8>,
@@ -22,7 +21,6 @@ pub struct Packet {
     pub at: SystemTime,
 }
 
-/// Listens for Bluetooth LE advertisements. Needs no pairing.
 pub struct Scanner {
     watcher: Watcher,
     received: i64,

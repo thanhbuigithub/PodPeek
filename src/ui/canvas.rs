@@ -325,7 +325,6 @@ impl<'a> Canvas<'a> {
         (value * self.scale).round() / self.scale
     }
 
-    /// Runs `paint` with an extra transform and opacity.
     pub fn with(&mut self, transform: Matrix3x2, alpha: f32, paint: impl FnOnce(&mut Canvas)) {
         let mut inner = Canvas {
             graphics: self.graphics,
@@ -380,7 +379,6 @@ impl<'a> Canvas<'a> {
         }
     }
 
-    /// Writes text with its top left corner at `x`, `y` in a box `width` wide. Returns the size of the text.
     pub fn text(&mut self, text: &str, x: f32, y: f32, width: f32, style: Text) -> (f32, f32) {
         let Ok(layout) = self.graphics.text_layout(text, &style, width) else { return (0.0, 0.0) };
         let mut metrics = DWRITE_TEXT_METRICS::default();
@@ -504,5 +502,4 @@ fn rounded(rect: Rect, rx: f32, ry: f32) -> D2D1_ROUNDED_RECT {
     D2D1_ROUNDED_RECT { rect: rect.to_d2d(), radiusX: rx, radiusY: ry }
 }
 
-/// The top left corner, for calls that want a POINT.
 pub const ORIGIN: POINT = POINT { x: 0, y: 0 };

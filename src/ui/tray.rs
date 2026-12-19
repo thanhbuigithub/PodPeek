@@ -100,7 +100,6 @@ fn draw_icon(graphics: &Graphics, look: &Look) -> Result<HICON> {
     }
 }
 
-/// Solid with a green dot while connected, dimmed otherwise. The frame is 16 x 16.
 fn draw_earbud(c: &mut Canvas, look: &Look) {
     let base = if look.dark_taskbar { Color(0xFFFFFFFF) } else { Color(0xFF1C1C1E) };
     let color = if look.connected { base } else { base.with_alpha(0.59) };

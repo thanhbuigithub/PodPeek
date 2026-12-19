@@ -27,6 +27,9 @@ pub fn folder() -> &'static Path {
 /// Appends a line to `log.txt`. Logging never fails loudly.
 pub fn log(message: impl AsRef<str>) {
     static FILE: Mutex<Option<File>> = Mutex::new(None);
+    if cfg!(test) {
+        return;
+    }
     let Ok(mut file) = FILE.lock() else { return };
 
     if file.as_ref().and_then(|f| f.metadata().ok()).is_some_and(|m| m.len() > LOG_LIMIT) {

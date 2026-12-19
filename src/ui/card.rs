@@ -114,7 +114,6 @@ pub struct HeadsetRow {
     pub selected: bool,
 }
 
-/// Everything the card shows.
 pub struct View {
     pub page: Page,
     pub palette: &'static Palette,
@@ -220,7 +219,6 @@ impl Layout {
     }
 }
 
-/// Draws the content of the card. With a measuring canvas, only works out the layout.
 pub fn draw(c: &mut Canvas, view: &View, motion: &Motion, pointer: Pointer) -> Layout {
     let mut layout = Layout::default();
     c.with(Matrix3x2::translation(motion.page_shift, 0.0), motion.page_alpha, |c| {
@@ -245,8 +243,6 @@ struct Pen<'a, 'c> {
 }
 
 impl Pen<'_, '_> {
-    // ───────────── Main page ─────────────
-
     fn main_page(&mut self) {
         let (p, s) = (self.view.palette, self.view.strings);
 
@@ -454,8 +450,6 @@ impl Pen<'_, '_> {
         self.y = area.bottom();
     }
 
-    // ───────────── Options page ─────────────
-
     fn options_page(&mut self) {
         let (p, s) = (self.view.palette, self.view.strings);
 
@@ -549,7 +543,6 @@ impl Pen<'_, '_> {
         self.y += row.h;
     }
 
-    /// Each language is written in its own language, like on iOS.
     fn language_row(&mut self) {
         let p = self.view.palette;
         let options = [(Language::English, "English"), (Language::Vietnamese, "Tiếng Việt")];
@@ -592,9 +585,6 @@ impl Pen<'_, '_> {
         self.y += self.c.text(text, LEFT + 14.0, self.y, INNER - 28.0 - reserved, style).1 + 11.0;
     }
 
-    // ───────────── Shared pieces ─────────────
-
-    /// Draws a round button at the current height and returns its center.
     fn circle_button(&mut self, x: f32, action: Action) -> (f32, f32) {
         let area = Rect::new(x, self.y, 30.0, 30.0);
         let (x, y) = area.center();
@@ -613,7 +603,6 @@ impl Pen<'_, '_> {
         }
     }
 
-    /// A small blurred shadow just below a raised control.
     fn soft_shadow(&mut self, area: Rect, radius: f32, strength: f32) {
         for spread in [2.0, 1.0, 0.0] {
             let grown = area.inset(-spread);

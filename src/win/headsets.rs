@@ -30,7 +30,6 @@ pub struct Headset {
     pub connected: bool,
 }
 
-/// Keeps track of the paired devices and whether they are connected.
 pub struct Monitor {
     watcher: DeviceWatcher,
     /// The event handlers only hold weak references, so dropping the monitor ends the notifications.

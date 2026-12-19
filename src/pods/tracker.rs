@@ -12,7 +12,6 @@ const LOST_TIMEOUT: Duration = Duration::from_secs(120);
 const OPENED_RECENTLY: Duration = Duration::from_secs(60);
 /// A closed case makes AirPods go quiet. The first packet after this long counts as a new lid opening.
 const LID_TIMEOUT: Duration = Duration::from_secs(15);
-/// At most one "case opened" per this long.
 const LID_DEBOUNCE: Duration = Duration::from_secs(20);
 /// AirPods often connect by themselves while the lid is opening. After this long, an open case next to the PC
 /// is either someone else's or the user putting the pods away.
@@ -32,13 +31,11 @@ pub enum Own {
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum PodEvent {
-    /// The lid of the user's case was opened near the PC.
     CaseOpened,
     EarbudRemoved,
     EarbudInserted,
 }
 
-/// Why a broadcast was not used.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Ignored {
     NotPaired,
@@ -48,7 +45,6 @@ pub enum Ignored {
     TooFar,
 }
 
-/// The latest known value of one battery.
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Serialize, Deserialize)]
 pub struct Reading {
     pub percent: u8,
@@ -74,7 +70,6 @@ enum Source {
     Newcomer,
 }
 
-/// Follows the user's own headset through the broadcasts of every headset in range.
 #[derive(Default)]
 pub struct Tracker {
     own: Own,
@@ -116,7 +111,6 @@ impl Tracker {
         }
     }
 
-    /// Battery of the user's headset. Each value stays until a newer one arrives.
     pub fn charge(&self) -> Option<&Charge<Option<Reading>>> {
         self.charge.as_ref()
     }
@@ -405,9 +399,19 @@ mod tests {
     }
 
     #[test]
-    fn a_packet_without_battery_values_does_not_open_the_door() {
+    fn an_address_change_is_followed_even_if_the_battery_dropped_meanwhile() {
+        let worn_80_80 = "07190136200B888F110004";
         let mut s = in_use();
-        s.hear("07190136200BFF8F110004", 1, -58).unwrap();
+        assert_eq!(s.wait(1).hear(worn_80_80, 2, -50), Err(Ignored::OtherSender), "mine was heard just now");
+        assert_eq!(s.wait(11).hear(worn_80_80, 2, -70), Ok(vec![]));
+    }
+
+    #[test]
+    fn a_packet_without_battery_values_does_not_open_the_door() {
+        let no_values = "07190136200BFF8F110004";
+        let mut s = in_use();
+        assert_eq!(s.wait(1).hear(no_values, 9, -35), Err(Ignored::OtherSender));
+        s.hear(no_values, 1, -58).unwrap();
         assert_eq!(s.wait(1).hear(THEIRS_OPEN, 9, -35), Err(Ignored::OtherSender));
         assert_eq!(s.percents(), [Some(80), Some(70), Some(50)]);
     }

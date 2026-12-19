@@ -3,7 +3,6 @@ use windows::Win32::UI::Input::KeyboardAndMouse::*;
 
 use crate::home::log;
 
-/// A key combination such as "Ctrl+Alt+A", ready for RegisterHotKey.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub struct Hotkey {
     pub modifiers: HOT_KEY_MODIFIERS,
@@ -78,7 +77,6 @@ fn key_code(word: &str) -> Option<VIRTUAL_KEY> {
     })
 }
 
-/// Registers the hotkey from the settings for `window`, which then receives WM_HOTKEY with `id`. Logs the outcome.
 pub fn register(window: HWND, id: i32, spec: &str) {
     if spec.trim().is_empty() {
         return;

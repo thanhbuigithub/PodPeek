@@ -2,7 +2,6 @@ use std::time::SystemTime;
 
 use super::{ModelId, PodKind};
 
-/// Bluetooth company id of Apple in manufacturer data.
 pub const APPLE_COMPANY_ID: u16 = 0x004C;
 
 const PROXIMITY_PAIRING: u8 = 0x07;
@@ -10,14 +9,12 @@ const PROXIMITY_PAIRING: u8 = 0x07;
 const PAYLOAD_LENGTH: u8 = 0x19;
 const PAIRED: u8 = 0x01;
 
-/// Battery values of one headset: two buds and a case, or a single battery.
 #[derive(Clone, Copy, PartialEq, Eq, Debug, serde::Serialize, serde::Deserialize)]
 pub enum Charge<T> {
     Earbuds { left: T, right: T, case: T },
     Headphones(T),
 }
 
-/// One battery as broadcast, in 10% steps.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub struct Level {
     pub percent: u8,

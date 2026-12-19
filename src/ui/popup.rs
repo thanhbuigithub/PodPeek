@@ -246,7 +246,6 @@ impl Popup {
         }
     }
 
-    /// Something on the card changed: redraw it at the next chance.
     pub fn invalidate(&mut self) {
         self.dirty = true;
     }
@@ -259,7 +258,6 @@ impl Popup {
                 || self.anim.all().any(|tween| !tween.is_done(now)))
     }
 
-    /// When `tick` has to run next.
     pub fn deadline(&self) -> Option<Instant> {
         self.hide_at
     }
@@ -410,7 +408,6 @@ impl Drop for Popup {
     }
 }
 
-/// Draws the whole window content: shadow, card and everything on it.
 pub fn draw_card(c: &mut Canvas, view: &View, motion: &Motion, pointer: Pointer, layout: &Layout, shadow: &mut Shadow) {
     let area = layout.card();
     shadow.draw(c, area, layout.height, view.palette.shadow);
@@ -576,7 +573,6 @@ extern "system" fn window_proc(window: HWND, message: u32, wparam: WPARAM, lpara
     LRESULT(0)
 }
 
-/// Names for the buttons that only have a symbol.
 struct Tooltip {
     window: HWND,
     owner: HWND,

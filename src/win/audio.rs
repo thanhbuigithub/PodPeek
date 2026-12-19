@@ -46,7 +46,6 @@ pub fn set_default_output(device_name: &str) -> bool {
     on_audio_thread(move || make_default(&device_name))
 }
 
-/// Lists the Bluetooth audio endpoints, connected or not. `trace` receives each step taken to get control of them.
 pub fn endpoints(trace: &mut Vec<String>) -> Vec<Endpoint> {
     let (endpoints, steps) = on_audio_thread(|| {
         let mut steps = Vec::new();
