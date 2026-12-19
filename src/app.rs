@@ -29,8 +29,9 @@ const CONNECT_TIMEOUT: Duration = Duration::from_secs(15);
 const DISCONNECT_TIMEOUT: Duration = Duration::from_secs(8);
 const NOTICE_TIME: Duration = Duration::from_secs(8);
 const HOUSEKEEPING: Duration = Duration::from_secs(15);
-/// The audio endpoint shows up a few seconds after the Bluetooth link.
-const ENDPOINT_ATTEMPTS: u32 = 12;
+/// One attempt per second. The audio endpoint is usually ready 2 to 3 seconds after the Bluetooth link, but 14 seconds
+/// have been seen too.
+const ENDPOINT_ATTEMPTS: u32 = 60;
 
 type Phrase = fn(&Strings) -> &'static str;
 
