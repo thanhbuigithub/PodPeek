@@ -17,7 +17,7 @@ use windows_numerics::{Matrix3x2, Vector2};
 
 use super::anim::{Ease, Tween};
 use super::canvas::{Canvas, Graphics, Rect, Shape, Surface, ORIGIN};
-use super::card::{self, Action, Layout, Motion, Page, Pointer, View};
+use super::card::{self, Action, Layout, Motion, Page, Pointer, Switch, View};
 use super::tray;
 use crate::inbox::{post, Msg, WindowEvent};
 use crate::settings::Placement;
@@ -31,6 +31,8 @@ pub struct Popup {
     shadow: Shadow,
     tooltip: Tooltip,
     layout: Layout,
+    /// Physical pixels per unit of `layout`.
+    scale: f32,
     pointer: Pointer,
     state: State,
     placement: Placement,
@@ -62,7 +64,8 @@ struct Animations {
     rings: [Tween; 3],
     page_shift: Tween,
     page_alpha: Tween,
-    switches: [Tween; 5],
+    switches: [Tween; Switch::ALL.len()],
+    mode: Tween,
     spinner_since: Option<Instant>,
 }
 
@@ -78,7 +81,8 @@ impl Animations {
             rings: [Tween::at(0.0); 3],
             page_shift: Tween::at(0.0),
             page_alpha: Tween::at(1.0),
-            switches: [Tween::at(0.0); 5],
+            switches: [Tween::at(0.0); Switch::ALL.len()],
+            mode: Tween::at(0.0),
             spinner_since: None,
         }
     }
@@ -93,6 +97,7 @@ impl Animations {
             &self.case,
             &self.page_shift,
             &self.page_alpha,
+            &self.mode,
         ]
         .into_iter()
         .chain(&self.rings)
@@ -122,7 +127,7 @@ impl Animations {
         self.page_alpha = Tween::new(0.0, 1.0, now, 220, Ease::Out);
     }
 
-    /// Sends rings and switches on their way when what they show has changed.
+    /// Sends rings, switches and the mode on their way when what they show has changed.
     fn follow(&mut self, view: &View, now: Instant) {
         let steer = |tween: &mut Tween, target: f32, ms| {
             if tween.target() != target {
@@ -134,6 +139,9 @@ impl Animations {
         }
         for (tween, on) in self.switches.iter_mut().zip(view.switches) {
             steer(tween, on as u8 as f32, 200);
+        }
+        if let Some(index) = view.mode_index() {
+            steer(&mut self.mode, index as f32, 250);
         }
         self.spinner_since = view.status.is_busy().then(|| self.spinner_since.unwrap_or(now));
     }
@@ -149,6 +157,7 @@ impl Animations {
             page_alpha: self.page_alpha.value(now),
             spinner: turns.fract() * 360.0,
             switches: self.switches.each_ref().map(|tween| tween.value(now)),
+            mode: self.mode.value(now),
         }
     }
 }
@@ -165,6 +174,7 @@ impl Popup {
             surface,
             shadow: Shadow::default(),
             layout: Layout::default(),
+            scale: 1.0,
             pointer: Pointer::default(),
             state: State::Hidden,
             placement: Placement::BottomCenter,
@@ -212,6 +222,7 @@ impl Popup {
             for (tween, on) in self.anim.switches.iter_mut().zip(view.switches) {
                 *tween = Tween::at(on as u8 as f32);
             }
+            self.anim.mode = Tween::at(view.mode_index().unwrap_or_default() as f32);
         }
         self.state = State::Shown;
         self.placement = placement;
@@ -314,6 +325,7 @@ impl Popup {
 
         let mut ruler = Canvas::measuring(&self.graphics, screen.scale);
         let layout = card::draw(&mut ruler, view, &motion, self.pointer);
+        let screen = screen.fitting(layout.height);
         let width = (card::WIDTH * screen.scale).round() as i32;
         let height = (layout.height * screen.scale).round() as i32;
 
@@ -350,6 +362,7 @@ impl Popup {
         }
         self.tooltip.cover(&layout, view, screen.scale);
         self.layout = layout;
+        self.scale = screen.scale;
     }
 
     /// Handles the mouse and the focus. Returns what the user clicked, if anything.
@@ -387,8 +400,7 @@ impl Popup {
     }
 
     fn hit(&self, x: i32, y: i32) -> Option<Action> {
-        let scale = Screen::primary().scale;
-        self.layout.hit(x as f32 / scale, y as f32 / scale)
+        self.layout.hit(x as f32 / self.scale, y as f32 / self.scale)
     }
 
     fn point_at(&mut self, over: Option<Action>, pressed: bool) {
@@ -494,6 +506,12 @@ impl Screen {
             let _ = GetDpiForMonitor(monitor, MDT_EFFECTIVE_DPI, &mut dpi, &mut dpi_y);
         }
         Screen { work_area, scale: dpi as f32 / 96.0 }
+    }
+
+    /// Scaled down if a card of this height would not fit, as with the options on a small laptop screen.
+    fn fitting(self, height: f32) -> Screen {
+        let room = (self.work_area.bottom - self.work_area.top) as f32;
+        Screen { scale: self.scale.min(room / height), ..self }
     }
 
     /// The transparent margin reaches past the edges, which leaves the card itself 20 px away from them.
@@ -634,5 +652,18 @@ impl Tooltip {
             ..Default::default()
         };
         unsafe { SendMessageW(self.window, message, None, Some(LPARAM(&raw const tool as isize))) };
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_tall_card_is_scaled_down_to_the_screen() {
+        let laptop = || Screen { work_area: RECT { left: 0, top: 0, right: 1920, bottom: 1008 }, scale: 1.5 };
+        assert_eq!(laptop().fitting(600.0).scale, 1.5);
+        let small = laptop().fitting(786.0);
+        assert!(small.position(Placement::BottomRight, 500, (786.0 * small.scale) as i32, 0.0).y >= 0);
     }
 }

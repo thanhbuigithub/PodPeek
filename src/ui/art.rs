@@ -1,10 +1,14 @@
 //! Vector illustrations, drawn from scratch. Each one is drawn at the origin in its own frame.
 
 use super::canvas::{Canvas, Color, Paint, Rect, Shape, Step, Stop};
+use crate::modes::Mode;
 
 pub const EARBUD: (f32, f32) = (60.0, 120.0);
 pub const CASE: (f32, f32) = (150.0, 116.0);
 pub const HEADPHONES: (f32, f32) = (140.0, 140.0);
+
+/// Width and height of a listening mode's sign.
+pub const MODE: f32 = 28.0;
 
 type Direction = ((f32, f32), (f32, f32));
 const DIAGONAL: Direction = ((0.0, 0.0), (1.0, 1.0));
@@ -78,4 +82,38 @@ pub fn headphones(c: &mut Canvas) {
 
 fn linear(area: Rect, (from, to): Direction, stops: &[Stop]) -> Paint<'_> {
     Paint::Linear { area, from, to, stops }
+}
+
+/// A person, and how much of the world reaches them: all of it is a dotted ring, nothing is a closed one.
+pub fn mode(c: &mut Canvas, mode: Mode, color: Color) {
+    const RADIUS: f32 = 12.6;
+    let middle = MODE / 2.0;
+    let shoulders = [
+        Step::Move(7.9, 20.4),
+        Step::Curve([7.9, 16.6, 10.6, 15.3, middle, 15.3]),
+        Step::Curve([17.4, 15.3, 20.1, 16.6, 20.1, 20.4]),
+        Step::Close,
+    ];
+    c.fill(Shape::circle(middle, 10.4, 3.4), color);
+    c.fill(Shape::Path(&shoulders), color);
+
+    // Dots per full turn, clockwise from the top.
+    const DOTS: usize = 16;
+    let dots = match mode {
+        Mode::Off | Mode::NoiseCancelling => 0..0,
+        Mode::Transparency => 0..DOTS,
+        Mode::Adaptive => 1..DOTS / 2,
+    };
+    for i in dots {
+        let (sin, cos) = (std::f32::consts::TAU * i as f32 / DOTS as f32).sin_cos();
+        c.fill(Shape::circle(middle + RADIUS * sin, middle - RADIUS * cos, 1.05), color);
+    }
+    match mode {
+        Mode::NoiseCancelling => c.stroke(Shape::circle(middle, middle, RADIUS), color, 2.0),
+        Mode::Adaptive => {
+            let left_half = [Step::Move(middle, middle + RADIUS), Step::Arc(RADIUS, false, middle, middle - RADIUS)];
+            c.stroke(Shape::Path(&left_half), color, 2.0);
+        }
+        Mode::Off | Mode::Transparency => {}
+    }
 }

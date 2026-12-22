@@ -13,7 +13,8 @@
 PodPeek is a small tray app that gives your AirPods the polished card you know from iPhone:
 battery for each earbud and the case, one-click connect, a popup when you open the case near your PC,
 and automatic audio switching. It reads the Bluetooth LE advertisements AirPods already broadcast and talks
-to the standard Windows Bluetooth audio driver, so no extra drivers or Apple software are needed.
+to the standard Windows Bluetooth audio driver, so no extra drivers or Apple software are needed. The one exception
+is [listening modes](#listening-modes-beta), which are off until you turn them on.
 It is written in Rust: one exe of about 1 MB, with nothing else to install.
 
 ## Features
@@ -23,6 +24,8 @@ It is written in Rust: one exe of about 1 MB, with nothing else to install.
 - **Battery** for the left bud, right bud and case, with live charging indicators. AirPods stop reporting the
   case while you wear them, so the card keeps the last known value and shows it dimmed.
 - **One-click connect / disconnect**, or press **`Ctrl+Alt+A`** from anywhere.
+- **Listening modes**: Off, Transparency, Adaptive and Noise Cancellation, right in the card (beta, off by default,
+  [has a price](#listening-modes-beta)).
 - **Switches Windows audio** to your AirPods as soon as they connect.
 - **Pauses media** when you take an earbud out and resumes when you put it back (beta, off by default).
 - **Tray icon** with a green dot when connected; hover it to see battery levels.
@@ -30,9 +33,9 @@ It is written in Rust: one exe of about 1 MB, with nothing else to install.
 - **English and Vietnamese**, switchable in Options. The first run follows your Windows language.
 - Starts with Windows (optional).
 
-| Dark | Light | Options |
-|---|---|---|
-| <img src="docs/dark.png" width="260"> | <img src="docs/light.png" width="260"> | <img src="docs/settings.png" width="260"> |
+| Dark | Light | Listening modes | Options |
+|---|---|---|---|
+| <img src="docs/dark.png" width="200"> | <img src="docs/light.png" width="200"> | <img src="docs/listening-modes.png" width="200"> | <img src="docs/settings.png" width="200"> |
 
 ## Install
 
@@ -59,6 +62,34 @@ The binaries are not code-signed yet, so Windows SmartScreen may warn you: click
 
 </details>
 
+## Listening modes (beta)
+
+Turn on **`•••` → Listening modes**, and the card gets the same four buttons as your iPhone. Wear the AirPods while
+you switch: they ignore the request when they are not in your ears.
+
+Windows has no way for an app to talk to AirPods about noise control, so this takes more than the rest of PodPeek:
+
+- **It needs administrator rights once**, to install a small service and, if you don't have it yet, the
+  [usbip-win2](https://github.com/vadimgrn/usbip-win2) driver. PodPeek downloads version 0.9.8.1 from its GitHub
+  releases (25 MB) and checks that it is exactly the expected file. The driver is signed by Microsoft, so Secure Boot
+  and Memory integrity can stay on.
+- **Microphones of Bluetooth headsets don't work while it is on**, neither the AirPods' nor another headset's. PodPeek
+  hides the AirPods microphone, so meeting apps pick another one. Sound is not affected.
+- **Bluetooth cuts out for a few seconds** when it turns on or off, which includes starting and quitting PodPeek.
+  That goes for every Bluetooth device, so have a wired mouse or keyboard at hand the first time.
+- **It needs a USB Bluetooth adapter**, which nearly all PCs have, built in or not.
+
+It works like this. The service moves the Bluetooth adapter from Windows' driver to WinUSB, Microsoft's driver for
+direct access, and plugs it back in as a virtual USB device through usbip-win2. Windows uses that virtual adapter as
+before, and the service adds one Bluetooth channel of its own, the one AirPods use for noise control. Everything stays
+on this PC: the virtual device is only reachable from Windows itself. When you turn the option off, quit PodPeek, or
+the service crashes, the adapter goes back to its own driver.
+
+Models with noise control: AirPods Pro, AirPods Pro 2, AirPods 4 (ANC) and AirPods Max. AirPods Pro (1st generation)
+and AirPods Max have no Adaptive. Only one model has been tried so far (code `0x2036`).
+
+If something goes wrong, the service's log is `C:\Program Files\PodPeek Listening Modes\log.txt`.
+
 ## Devices
 
 PodPeek should work with any headset that shows the battery popup on an iPhone: AirPods (all generations),
@@ -78,6 +109,7 @@ Most options are in the card: click **`•••`**. Advanced options live in `%
 | `AutoConnectOnLidOpen` | Connect as soon as the case opens. |
 | `AutoSwitchOutput` | Make the headset the default audio output once connected. |
 | `PauseOnEarRemoval` | Pause media when an earbud is removed (beta). |
+| `ListeningModes` | Show and change the [listening mode](#listening-modes-beta) (beta). |
 | `Placement` | `BottomCenter` (like iPhone) or `BottomRight`. |
 | `Theme` | `System`, `Light` or `Dark`. |
 | `Language` | `System`, `English` or `Vietnamese`. |
@@ -91,8 +123,9 @@ headset that isn't yours is opened nearby, the log says why no card came up.
 
 These come from Windows and Bluetooth:
 
-- Noise control (ANC / Transparency) can't be shown or changed. AirPods only talk about it over Apple's private
-  protocol on a Bluetooth L2CAP channel, and Windows lets only kernel drivers open one.
+- Noise control works only through a detour that costs you the headset's microphone. AirPods talk about it over
+  Apple's private protocol on a Bluetooth L2CAP channel, and Windows lets only kernel drivers open one. See
+  [Listening modes](#listening-modes-beta).
 - AirPods don't say whose they are, only which model. While yours aren't connected, someone opening a case of *the
   same model* right next to your PC can still bring up the card, and the battery shown can be theirs until yours
   are heard. Other models are always ignored.
@@ -108,6 +141,8 @@ And one from PodPeek: the card draws itself, so screen readers can't read it and
 PodPeek has been tested with one set of AirPods so far. Battery, in-ear detection and connection state are
 confirmed. What still needs more devices:
 
+- **Listening modes.** They work on one PC with one pair of AirPods. Not tried yet: sleep and wake while they are on,
+  and games with kernel anti-cheat such as Vanguard.
 - **Popup on case open.** The "earbuds in case, lid open" bits come from community research and haven't been
   checked against every case. If the card doesn't appear, put the AirPods in the case, close the lid, run
   `PodPeek.exe --scan 20 scan.txt`, open the lid, and attach a few `raw=...` lines to an [issue](../../issues).
@@ -174,6 +209,7 @@ python tools\make_icon.py build new-icon.png freeform Assets     # write Assets\
 | Which broadcasts are yours, which battery values are kept | `src/pods/tracker.rs` |
 | Known AirPods / Beats models | `src/pods/model.rs` |
 | Connect / disconnect / default output | `src/win/audio.rs` |
+| Listening modes: the service, the virtual adapter, the AirPods protocol | `src/modes/` |
 | Paired devices, Bluetooth scan, media control, hotkey | `src/win/` |
 
 ### Adding a language
@@ -186,6 +222,10 @@ Add a `Strings` value to `src/strings.rs` (the compiler tells you when a text is
 
 **Settings → Apps → Installed apps → PodPeek → Uninstall.** Your settings and log in `%APPDATA%\PodPeek`
 are kept; delete that folder if you want them gone.
+
+This also removes the listening modes service, after it has given the Bluetooth adapter back. The driver it uses has
+its own entry in the same list, **USBip**: remove it too if nothing else on your PC needs it. With the portable version,
+run `PodPeek.exe --modes-remove` before you delete the file.
 
 ## License
 

@@ -6,6 +6,8 @@ use std::sync::OnceLock;
 use windows::Win32::Foundation::{HWND, LPARAM, WPARAM};
 use windows::Win32::UI::WindowsAndMessaging::{PostMessageW, WM_APP};
 
+use crate::modes::setup::SetupError;
+use crate::modes::Report;
 use crate::pods::Advert;
 use crate::win::headsets::Headset;
 
@@ -15,6 +17,10 @@ pub enum Msg {
     /// The connect command went out, to this many audio endpoints.
     ConnectSent(usize),
     DisconnectSent(usize),
+    /// The listening modes service is installed, or not.
+    ModesInstalled(Result<(), SetupError>),
+    /// From the listening modes service, about the headset with this address.
+    Listening(u64, Report),
     Window(WindowEvent),
 }
 

@@ -4,7 +4,7 @@
 use std::ffi::c_void;
 use std::sync::{mpsc, OnceLock};
 
-use windows::core::{IUnknown, IUnknown_Vtbl, Interface, Result, GUID, HRESULT, HSTRING, PCWSTR, PWSTR};
+use windows::core::{IUnknown, IUnknown_Vtbl, Interface, Result, BOOL, GUID, HRESULT, HSTRING, PCWSTR, PWSTR};
 use windows::Win32::Foundation::PROPERTYKEY;
 use windows::Win32::Media::Audio::{
     eCapture, eConsole, eMultimedia, eRender, EDataFlow, ERole, IConnector, IDeviceTopology, IMMDevice,
@@ -44,6 +44,13 @@ pub fn disconnect(device_name: &str) -> usize {
 pub fn set_default_output(device_name: &str) -> bool {
     let device_name = device_name.to_owned();
     on_audio_thread(move || make_default(&device_name))
+}
+
+/// Hides the headset's microphone from every app. Returns false when there is none at the moment. Windows remembers it
+/// for this pair of headset and Bluetooth adapter.
+pub fn hide_microphone(device_name: &str) -> bool {
+    let device_name = device_name.to_owned();
+    on_audio_thread(move || hide_inputs(&device_name))
 }
 
 pub fn endpoints(trace: &mut Vec<String>) -> Vec<Endpoint> {
@@ -123,17 +130,28 @@ fn make_default(device_name: &str) -> bool {
         return false;
     };
 
-    let policy: IPolicyConfig = match unsafe { CoCreateInstance(&POLICY_CONFIG_CLIENT, None, CLSCTX_ALL) } {
-        Ok(policy) => policy,
-        Err(error) => {
-            log(format!("Could not set the default speaker: {error}"));
-            return false;
-        }
-    };
+    let Some(policy) = policy_config() else { return false };
     let id = HSTRING::from(id);
     let results = [eConsole, eMultimedia].map(|role| policy.set_default_endpoint(&id, role));
     log(format!("Set default speaker: {} ({}, {})", endpoint.name, hex(&results[0]), hex(&results[1])));
     results.iter().all(Result::is_ok)
+}
+
+fn hide_inputs(device_name: &str) -> bool {
+    let Some(policy) = policy_config() else { return false };
+    let mut hidden = false;
+    for Found { endpoint, id, .. } in find(device_name).filter(|f| !f.endpoint.is_output && f.endpoint.is_active) {
+        let result = policy.set_endpoint_visibility(&HSTRING::from(id), false);
+        log(format!("Hide microphone: {} ({})", endpoint.name, hex(&result)));
+        hidden |= result.is_ok();
+    }
+    hidden
+}
+
+fn policy_config() -> Option<IPolicyConfig> {
+    unsafe { CoCreateInstance(&POLICY_CONFIG_CLIENT, None, CLSCTX_ALL) }
+        .inspect_err(|error| log(format!("Could not open the sound settings: {error}")))
+        .ok()
 }
 
 fn enumerate(trace: &mut Vec<String>) -> Vec<Found> {
@@ -235,7 +253,8 @@ fn hex<T>(result: &Result<T>) -> String {
 
 const POLICY_CONFIG_CLIENT: GUID = GUID::from_u128(0x870af99c_171d_4f9e_af0d_e63df40c2bc9);
 
-/// Undocumented, but in place since Windows 7: the interface the Sound settings use to change the default device.
+/// Undocumented, but in place since Windows 7: the interface the Sound settings use to change the default device and to
+/// disable one.
 /// Written out by hand because `#[interface]` only works with windows-core as a direct dependency.
 #[repr(transparent)]
 #[derive(Clone)]
@@ -262,11 +281,15 @@ struct PolicyConfigMethods {
     GetPropertyValue: usize,
     SetPropertyValue: usize,
     SetDefaultEndpoint: unsafe extern "system" fn(*mut c_void, PCWSTR, ERole) -> HRESULT,
-    SetEndpointVisibility: usize,
+    SetEndpointVisibility: unsafe extern "system" fn(*mut c_void, PCWSTR, BOOL) -> HRESULT,
 }
 
 impl IPolicyConfig {
     fn set_default_endpoint(&self, id: &HSTRING, role: ERole) -> Result<()> {
         unsafe { (self.vtable().SetDefaultEndpoint)(self.as_raw(), PCWSTR(id.as_ptr()), role) }.ok()
+    }
+
+    fn set_endpoint_visibility(&self, id: &HSTRING, visible: bool) -> Result<()> {
+        unsafe { (self.vtable().SetEndpointVisibility)(self.as_raw(), PCWSTR(id.as_ptr()), visible.into()) }.ok()
     }
 }

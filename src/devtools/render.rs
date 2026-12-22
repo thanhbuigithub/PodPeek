@@ -7,16 +7,17 @@ use std::time::{Duration, SystemTime};
 use windows_numerics::Matrix3x2;
 
 use crate::app::strings;
+use crate::modes::Mode;
 use crate::pods::{Charge, PodKind, Reading};
 use crate::settings::Language;
 use crate::ui::canvas::{Canvas, Color, Graphics, Paint, Rect, Shape, Surface};
-use crate::ui::card::{self, HeadsetRow, Layout, Motion, Page, Pointer, Status, View};
+use crate::ui::card::{self, HeadsetRow, Layout, Listening, Motion, Page, Pointer, Status, View};
 use crate::ui::popup::{draw_card, Shadow};
 use crate::ui::theme::{Palette, DARK, LIGHT};
 
 const SCALE: f32 = 2.0;
-/// The first scenes also go on the overview picture, in rows of three.
-const ON_OVERVIEW: usize = 6;
+/// Numbers of the scenes on the overview picture.
+const OVERVIEW: [[usize; 3]; 2] = [[9, 2, 3], [4, 5, 6]];
 
 struct Scene {
     file: &'static str,
@@ -25,6 +26,7 @@ struct Scene {
     status: Status,
     charge: Option<Charge<Option<Reading>>>,
     page: Page,
+    listening: Listening,
 }
 
 /// `--render [folder]`: PNG screenshots of every state of the card, in `en` and `vi`.
@@ -45,15 +47,18 @@ pub fn run(folder: &Path) -> Result<(), Box<dyn Error>> {
             save(&graphics, &file, card::WIDTH, height, SCALE, |c| paint_scene(c, view, &layout(&graphics, view)))?;
         }
 
-        let layouts: Vec<Layout> = views[..ON_OVERVIEW].iter().map(|view| layout(&graphics, view)).collect();
-        let cell = layouts.iter().map(|layout| layout.height).fold(0.0, f32::max);
-        let (width, height) = (3.0 * card::WIDTH, 2.0 * cell);
+        let rows = OVERVIEW.map(|row| row.map(|scene| (&views[scene - 1], layout(&graphics, &views[scene - 1]))));
+        let row_height = |row: &[(&View, Layout); 3]| row.iter().map(|(_, layout)| layout.height).fold(0.0, f32::max);
+        let (width, height) = (3.0 * card::WIDTH, rows.iter().map(row_height).sum());
         save(&graphics, &folder.join("overview.png"), width, height, 1.0, |c| {
             c.fill(Shape::rounded(Rect::new(0.0, 0.0, width, height), 0.0), Color(0xFF0B0B10));
-            for (i, (view, layout)) in views.iter().zip(&layouts).enumerate() {
-                let x = (i % 3) as f32 * card::WIDTH;
-                let y = (i / 3) as f32 * cell + cell - layout.height;
-                c.with(Matrix3x2::translation(x, y), 1.0, |c| paint_scene(c, view, layout));
+            let mut bottom = 0.0;
+            for row in &rows {
+                bottom += row_height(row);
+                for (column, (view, layout)) in row.iter().enumerate() {
+                    let at = Matrix3x2::translation(column as f32 * card::WIDTH, bottom - layout.height);
+                    c.with(at, 1.0, |c| paint_scene(c, view, layout));
+                }
             }
         })?;
     }
@@ -72,7 +77,15 @@ fn scenes(now: SystemTime) -> Vec<Scene> {
             case: reading(case, charging, case_age),
         })
     };
-    let scene = |file, palette, title, status, charge| Scene { file, palette, title, status, charge, page: Page::Main };
+    let scene = |file, palette, title, status, charge| Scene {
+        file,
+        palette,
+        title,
+        status,
+        charge,
+        page: Page::Main,
+        listening: Listening::Hidden,
+    };
     let (pro, connected, disconnected) = ("AirPods Pro", Status::Connected, Status::Disconnected);
     let single = Some(Charge::Headphones(reading(60, false, 0)));
     vec![
@@ -84,6 +97,22 @@ fn scenes(now: SystemTime) -> Vec<Scene> {
         scene("6-dark-headphones", &DARK, "AirPods Max", Status::Connecting, single),
         scene("7-dark-case-remembered", &DARK, pro, connected, earbuds([80, 70, 50], false, [0, 120])),
         scene("8-light-last-seen", &LIGHT, pro, disconnected, earbuds([80, 70, 50], false, [180, 180])),
+        Scene {
+            listening: Listening::Mode(Mode::NoiseCancelling),
+            ..scene("9-dark-listening-modes", &DARK, pro, connected, earbuds([80, 70, 50], false, [0, 0]))
+        },
+        Scene {
+            listening: Listening::Mode(Mode::Transparency),
+            ..scene("10-light-listening-modes", &LIGHT, pro, connected, earbuds([80, 70, 50], false, [0, 0]))
+        },
+        Scene {
+            listening: Listening::Waiting,
+            ..scene("11-dark-listening-modes-waiting", &DARK, pro, connected, earbuds([80, 70, 50], false, [0, 0]))
+        },
+        Scene {
+            listening: Listening::Failed,
+            ..scene("12-light-listening-modes-failed", &LIGHT, pro, connected, earbuds([80, 70, 50], false, [0, 0]))
+        },
     ]
 }
 
@@ -104,7 +133,9 @@ impl Scene {
             reports_battery: true,
             now,
             notice: None,
-            switches: [true, false, true, false, false],
+            switches: [true, false, true, false, false, false],
+            modes: &Mode::ALL,
+            listening: self.listening,
             language,
             headsets: vec![row("AirPods Pro", true), row(speaker, false)],
         }

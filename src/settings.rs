@@ -50,6 +50,8 @@ pub struct Settings {
     pub auto_connect_on_lid_open: bool,
     pub auto_switch_output: bool,
     pub pause_on_ear_removal: bool,
+    /// Change noise control from the card. Needs the background service.
+    pub listening_modes: bool,
     pub placement: Placement,
     pub theme: Theme,
     pub language: Language,
@@ -68,6 +70,7 @@ impl Default for Settings {
             auto_connect_on_lid_open: false,
             auto_switch_output: true,
             pause_on_ear_removal: false,
+            listening_modes: false,
             placement: Placement::BottomCenter,
             theme: Theme::System,
             language: Language::System,

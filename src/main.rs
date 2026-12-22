@@ -5,6 +5,7 @@ mod devtools;
 mod home;
 mod inbox;
 mod memory;
+mod modes;
 mod pods;
 mod settings;
 mod strings;
@@ -27,6 +28,9 @@ fn main() {
         Some("--render") => devtools::render::run(&file(1, "preview")),
         Some("--scan") => devtools::scan::run(arg(1, "20").parse().unwrap_or(20), &file(2, "scan.txt")),
         Some("--audio") => devtools::audio::run(&file(1, "audio.txt")),
+        Some(modes::setup::SERVICE) => modes::service::run(),
+        Some(modes::setup::INSTALL) => modes::setup::install().map_err(Box::from),
+        Some(modes::setup::REMOVE) => modes::setup::remove().map_err(Box::from),
         _ => run_once(),
     };
     if let Err(error) = outcome {

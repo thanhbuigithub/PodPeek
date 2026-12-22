@@ -7,6 +7,7 @@ use windows_numerics::{Matrix3x2, Vector2};
 use super::art;
 use super::canvas::{Align, Canvas, Color, Paint, Rect, Shape, Step, Text};
 use super::theme::Palette;
+use crate::modes::Mode;
 use crate::pods::{Charge, PodKind, Reading};
 use crate::settings::Language;
 use crate::strings::{Age, Strings};
@@ -65,10 +66,12 @@ pub enum Switch {
     Output,
     Pause,
     Startup,
+    ListeningModes,
 }
 
 impl Switch {
-    pub const ALL: [Switch; 5] = [Switch::Popup, Switch::AutoConnect, Switch::Output, Switch::Pause, Switch::Startup];
+    pub const ALL: [Switch; 6] =
+        [Switch::Popup, Switch::AutoConnect, Switch::Output, Switch::Pause, Switch::Startup, Switch::ListeningModes];
 
     fn label(self, s: &Strings) -> &'static str {
         match self {
@@ -77,8 +80,21 @@ impl Switch {
             Switch::Output => s.options_auto_switch,
             Switch::Pause => s.options_pause,
             Switch::Startup => s.options_startup,
+            Switch::ListeningModes => s.options_modes,
         }
     }
+}
+
+/// What the card shows about listening modes.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Listening {
+    /// The option is off, or the headset is not connected.
+    Hidden,
+    Installing,
+    /// The headset has not said which mode it is in.
+    Waiting,
+    Mode(Mode),
+    Failed,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -89,6 +105,7 @@ pub enum Action {
     OpenOptions,
     Back,
     Flip(Switch),
+    SetMode(Mode),
     SetLanguage(Language),
     /// By Bluetooth address: the list can change between drawing and the click.
     SelectHeadset(u64),
@@ -127,7 +144,10 @@ pub struct View {
     pub now: SystemTime,
     pub notice: Option<&'static str>,
     /// In the order of `Switch::ALL`.
-    pub switches: [bool; 5],
+    pub switches: [bool; Switch::ALL.len()],
+    /// The listening modes this headset has.
+    pub modes: &'static [Mode],
+    pub listening: Listening,
     pub language: Language,
     pub headsets: Vec<HeadsetRow>,
 }
@@ -140,6 +160,12 @@ impl View {
             Some(Charge::Headphones(single)) => [single, None, None],
             None => [None; 3],
         }
+    }
+
+    /// Which of `modes` is the current one.
+    pub fn mode_index(&self) -> Option<usize> {
+        let Listening::Mode(current) = self.listening else { return None };
+        self.modes.iter().position(|mode| *mode == current)
     }
 
     /// How full each battery ring is when nothing is moving.
@@ -177,7 +203,9 @@ pub struct Motion {
     /// Degrees.
     pub spinner: f32,
     /// 0 = off, 1 = on.
-    pub switches: [f32; 5],
+    pub switches: [f32; Switch::ALL.len()],
+    /// Place of the current listening mode, in segments from the left.
+    pub mode: f32,
 }
 
 impl Motion {
@@ -192,6 +220,7 @@ impl Motion {
             page_alpha: 1.0,
             spinner: 0.0,
             switches: view.switches.map(|on| on as u8 as f32),
+            mode: view.mode_index().unwrap_or_default() as f32,
         }
     }
 }
@@ -270,6 +299,17 @@ impl Pen<'_, '_> {
         if self.view.charge.is_some() {
             self.y += 16.0;
             self.batteries();
+        }
+        match self.view.listening {
+            Listening::Hidden | Listening::Installing => {}
+            Listening::Waiting | Listening::Mode(_) => {
+                self.y += 18.0;
+                self.mode_selector();
+            }
+            Listening::Failed => {
+                self.y += 14.0;
+                self.paragraph(s.modes_failed, 13.0, 19.0);
+            }
         }
         if let Some(hint) = self.view.hint() {
             self.y += 14.0;
@@ -416,6 +456,48 @@ impl Pen<'_, '_> {
         self.y += self.c.text(ring.label, left, self.y, width, label).1;
     }
 
+    /// The listening modes side by side, with the current one on a raised button.
+    fn mode_selector(&mut self) {
+        const HEIGHT: f32 = 46.0;
+        let (p, s) = (self.view.palette, self.view.strings);
+        let current = self.view.mode_index();
+        let track = Rect::new(LEFT, self.y, INNER, HEIGHT);
+        let width = INNER / self.view.modes.len() as f32;
+
+        self.c.fill(Shape::rounded(track, 14.0), p.fill);
+        if current.is_some() {
+            let button = Rect::new(track.x + width * self.motion.mode, track.y, width, HEIGHT).inset(3.0);
+            self.soft_shadow(button, 11.0, 0.16);
+            self.c.fill(Shape::rounded(button, 11.0), p.segment_on);
+        }
+
+        let label_top = track.bottom() + 6.0;
+        let mut bottom = label_top;
+        for (i, mode) in self.view.modes.iter().copied().enumerate() {
+            let area = Rect::new(track.x + width * i as f32, track.y, width, HEIGHT);
+            if current.is_some() {
+                self.clickable(area, Shape::rounded(area.inset(3.0), 11.0), Action::SetMode(mode), 0.05);
+            }
+            let selected = current == Some(i);
+            let alpha = if current.is_some() { 1.0 } else { 0.4 };
+            let (x, y) = area.center();
+            let place = Matrix3x2::translation(x - art::MODE / 2.0, y - art::MODE / 2.0);
+            let color = if selected { p.text } else { p.glyph };
+            self.c.with(place, alpha, |c| art::mode(c, mode, color));
+
+            let label = match mode {
+                Mode::Off => s.mode_off,
+                Mode::Transparency => s.mode_transparency,
+                Mode::Adaptive => s.mode_adaptive,
+                Mode::NoiseCancelling => s.mode_noise_cancelling,
+            };
+            let color = if selected { p.text } else { p.secondary_text }.with_alpha(alpha);
+            let style = Text { size: 11.0, semibold: selected, color, align: Align::Center, wrap: Some(14.0) };
+            bottom = bottom.max(label_top + self.c.text(label, area.x, label_top, width, style).1);
+        }
+        self.y = bottom;
+    }
+
     fn paragraph(&mut self, text: &str, size: f32, line: f32) {
         let color = self.view.palette.secondary_text;
         let style = Text { size, semibold: false, color, align: Align::Center, wrap: Some(line) };
@@ -463,12 +545,29 @@ impl Pen<'_, '_> {
         self.y += 30.0 + 18.0;
 
         self.group(|pen| {
-            for (i, switch) in Switch::ALL.into_iter().enumerate() {
-                pen.switch_row(switch, pen.motion.switches[i]);
-                pen.separator();
+            for (switch, on) in Switch::ALL.into_iter().zip(pen.motion.switches) {
+                if switch != Switch::ListeningModes {
+                    pen.switch_row(switch, on);
+                    pen.separator();
+                }
             }
             pen.language_row();
         });
+
+        if !self.view.modes.is_empty() {
+            self.y += 18.0;
+            self.group(|pen| {
+                pen.switch_row(Switch::ListeningModes, pen.motion.switches[Switch::ListeningModes as usize])
+            });
+            let note = match self.view.listening {
+                Listening::Installing => s.options_modes_installing,
+                _ => s.options_modes_note,
+            };
+            let style =
+                Text { size: 12.0, semibold: false, color: p.secondary_text, align: Align::Left, wrap: Some(16.0) };
+            self.y += 7.0;
+            self.y += self.c.text(note, LEFT + 14.0, self.y, INNER - 28.0, style).1;
+        }
 
         self.y += 18.0;
         let header = Text { size: 12.0, semibold: false, color: p.secondary_text, align: Align::Left, wrap: None };

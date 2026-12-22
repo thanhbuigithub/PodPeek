@@ -74,6 +74,8 @@ Name: "{autodesktop}\{#AppName}"; Filename: "{app}\{#AppExe}"; Tasks: desktopico
 Root: HKCU; Subkey: "Software\Microsoft\Windows\CurrentVersion\Run"; ValueType: string; ValueName: "{#AppName}"; ValueData: """{app}\{#AppExe}"""; Flags: uninsdeletevalue; Tasks: startup
 
 [Run]
+; The listening modes service has its own copy of the program, which has to match. Asks for administrator rights.
+Filename: "{app}\{#AppExe}"; Parameters: "--modes-setup"; StatusMsg: "Updating the listening modes service..."; Check: HasListeningModes
 Filename: "{app}\{#AppExe}"; Description: "{cm:LaunchProgram,{#AppName}}"; Flags: nowait postinstall skipifsilent
 
 [UninstallRun]
@@ -83,6 +85,11 @@ Filename: "{sys}\taskkill.exe"; Parameters: "/F /IM {#AppExe}"; Flags: runhidden
 function HasDotNetVersion(): Boolean;
 begin
   Result := FileExists(ExpandConstant('{app}\PodPeek.deps.json'));
+end;
+
+function HasListeningModes(): Boolean;
+begin
+  Result := FileExists(ExpandConstant('{commonpf64}\PodPeek Listening Modes\PodPeekModes.exe'));
 end;
 
 procedure StopPodPeek();
@@ -100,8 +107,29 @@ begin
   Result := '';
 end;
 
+// The service gives the Bluetooth adapter back to its own driver before it goes. Asks for administrator rights.
+procedure RemoveListeningModes();
+var
+  ResultCode: Integer;
+begin
+  while HasListeningModes() do
+  begin
+    if Exec(ExpandConstant('{app}\{#AppExe}'), '--modes-remove', '', SW_HIDE, ewWaitUntilTerminated, ResultCode)
+      and (ResultCode = 0) then
+      Exit;
+    if SuppressibleMsgBox('The listening modes service could not be removed. It needs administrator rights.',
+      mbError, MB_RETRYCANCEL, IDCANCEL) = IDCANCEL then
+      Exit;
+  end;
+end;
+
 procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
 begin
+  if CurUninstallStep = usUninstall then
+  begin
+    StopPodPeek();
+    RemoveListeningModes();
+  end;
   // The user can enable start-with-Windows from inside the app (not via the installer): remove it on uninstall too
   if CurUninstallStep = usPostUninstall then
     RegDeleteValue(HKEY_CURRENT_USER, 'Software\Microsoft\Windows\CurrentVersion\Run', '{#AppName}');

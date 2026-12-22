@@ -3,6 +3,7 @@ use std::time::{Duration, SystemTime};
 use serde::{Deserialize, Serialize};
 
 use super::{Advert, Charge, Level, ModelId};
+use crate::modes::Mode;
 
 /// A sender that has been quiet for this long has stopped (or changed its random address).
 const SENDER_TIMEOUT: Duration = Duration::from_secs(10);
@@ -27,6 +28,17 @@ pub enum Own {
     Model(ModelId),
     /// Paired, but Windows has no product id for it. Any nearby headset could be the user's.
     AnyModel,
+}
+
+impl Own {
+    /// The listening modes the headset has, or may have.
+    pub fn modes(self) -> &'static [Mode] {
+        match self {
+            Own::Nothing => &[],
+            Own::Model(model) => model.modes(),
+            Own::AnyModel => &Mode::ALL,
+        }
+    }
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]

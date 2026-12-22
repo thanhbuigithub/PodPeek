@@ -21,6 +21,14 @@ pub struct Strings {
 
     pub notice_no_endpoint: &'static str,
     pub notice_no_response: &'static str,
+    pub notice_modes_setup: &'static str,
+    pub notice_mode_unchanged: &'static str,
+
+    pub mode_off: &'static str,
+    pub mode_transparency: &'static str,
+    pub mode_adaptive: &'static str,
+    pub mode_noise_cancelling: &'static str,
+    pub modes_failed: &'static str,
 
     pub battery_left: &'static str,
     pub battery_right: &'static str,
@@ -37,6 +45,10 @@ pub struct Strings {
     pub options_auto_switch: &'static str,
     pub options_pause: &'static str,
     pub options_startup: &'static str,
+    pub options_modes: &'static str,
+    /// Under the switch for listening modes.
+    pub options_modes_note: &'static str,
+    pub options_modes_installing: &'static str,
     pub options_language: &'static str,
     pub options_paired_header: &'static str,
     pub options_no_paired: &'static str,
@@ -90,6 +102,14 @@ pub static ENGLISH: Strings = Strings {
 
     notice_no_endpoint: "Couldn't find the headset's audio device. Try Bluetooth settings.",
     notice_no_response: "The headset didn't respond. Open the case near your PC and try again.",
+    notice_modes_setup: "Couldn't set up listening modes. The log in the settings folder says why.",
+    notice_mode_unchanged: "The AirPods didn't change the mode. Put them in your ears and try again.",
+
+    mode_off: "Off",
+    mode_transparency: "Transparency",
+    mode_adaptive: "Adaptive",
+    mode_noise_cancelling: "Noise Cancellation",
+    modes_failed: "Listening modes aren't available right now. To try again, turn them off and on in Options.",
 
     battery_left: "Left",
     battery_right: "Right",
@@ -106,6 +126,9 @@ pub static ENGLISH: Strings = Strings {
     options_auto_switch: "Switch audio to the headset",
     options_pause: "Pause on earbud removal (beta)",
     options_startup: "Start with Windows",
+    options_modes: "Listening modes (beta)",
+    options_modes_note: "Change noise control from this PC. Bluetooth cuts out for a few seconds when this turns on or off. Bluetooth headset microphones don't work while it is on.",
+    options_modes_installing: "Setting up. Windows asks for permission once. A 25 MB driver is downloaded if it isn't there yet.",
     options_language: "Language",
     options_paired_header: "PAIRED HEADSETS",
     options_no_paired: "No headsets paired yet",
@@ -140,6 +163,14 @@ pub static VIETNAMESE: Strings = Strings {
 
     notice_no_endpoint: "Không tìm thấy thiết bị âm thanh của tai nghe. Thử mở Cài đặt Bluetooth.",
     notice_no_response: "Tai nghe chưa phản hồi. Mở nắp hộp, để gần máy rồi thử lại.",
+    notice_modes_setup: "Chưa cài được chế độ nghe. Nhật ký trong thư mục cấu hình có ghi lý do.",
+    notice_mode_unchanged: "AirPods chưa đổi chế độ. Hãy đeo tai nghe rồi thử lại.",
+
+    mode_off: "Tắt",
+    mode_transparency: "Xuyên âm",
+    mode_adaptive: "Thích ứng",
+    mode_noise_cancelling: "Chống ồn",
+    modes_failed: "Hiện chưa dùng được chế độ nghe. Để thử lại, hãy tắt rồi bật lại trong Tuỳ chọn.",
 
     battery_left: "Trái",
     battery_right: "Phải",
@@ -156,6 +187,9 @@ pub static VIETNAMESE: Strings = Strings {
     options_auto_switch: "Tự chuyển âm thanh sang tai nghe",
     options_pause: "Tháo tai thì dừng nhạc (thử nghiệm)",
     options_startup: "Khởi động cùng Windows",
+    options_modes: "Chế độ nghe (thử nghiệm)",
+    options_modes_note: "Đổi chế độ chống ồn ngay trên máy tính. Bluetooth ngắt vài giây mỗi khi bật hoặc tắt mục này. Khi đang bật, micro của tai nghe Bluetooth không dùng được.",
+    options_modes_installing: "Đang cài. Windows sẽ hỏi quyền một lần. Nếu máy chưa có driver thì app tải thêm 25 MB.",
     options_language: "Ngôn ngữ",
     options_paired_header: "TAI NGHE ĐÃ GHÉP",
     options_no_paired: "Chưa có tai nghe nào được ghép",

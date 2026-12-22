@@ -2,6 +2,7 @@
 //! and the connection follow.
 
 use std::sync::mpsc::Receiver;
+use std::sync::Arc;
 use std::thread;
 use std::time::{Duration, Instant, SystemTime};
 
@@ -13,10 +14,11 @@ use windows::Win32::UI::WindowsAndMessaging::*;
 use crate::home::{self, log};
 use crate::inbox::{self, post, Msg, WindowEvent};
 use crate::memory::Memory;
+use crate::modes::{self, setup::SetupError, Mode, Report};
 use crate::pods::{Advert, Charge, Ignored, ModelId, Own, PodEvent, PodKind, Reading, Tracker, APPLE_COMPANY_ID};
 use crate::settings::{Language, Placement, Settings, Theme};
 use crate::strings::{Strings, ENGLISH, VIETNAMESE};
-use crate::ui::card::{Action, HeadsetRow, Page, Status, Switch, View};
+use crate::ui::card::{self, Action, HeadsetRow, Page, Status, Switch, View};
 use crate::ui::popup::{Popup, HOTKEY_ID};
 use crate::ui::theme::{Palette, DARK, LIGHT};
 use crate::ui::tray::{Look, Tray};
@@ -28,10 +30,17 @@ use crate::win::{appearance, audio, hotkey, startup};
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(15);
 const DISCONNECT_TIMEOUT: Duration = Duration::from_secs(8);
 const NOTICE_TIME: Duration = Duration::from_secs(8);
+/// Changing the Bluetooth adapter's driver takes 3 seconds, and AirPods that come back by themselves need 2 to 4 more.
+const COMEBACK_START: Duration = Duration::from_secs(8);
+const COMEBACK_PAUSE: Duration = Duration::from_secs(3);
+const COMEBACK_TIMEOUT: Duration = Duration::from_secs(45);
+/// AirPods confirm a new listening mode after 1 to 2 seconds.
+const MODE_TIMEOUT: Duration = Duration::from_secs(5);
 const HOUSEKEEPING: Duration = Duration::from_secs(15);
 /// One attempt per second. The audio endpoint is usually ready 2 to 3 seconds after the Bluetooth link, but 14 seconds
 /// have been seen too.
 const ENDPOINT_ATTEMPTS: u32 = 60;
+const MICROPHONE_ATTEMPTS: u32 = 20;
 
 type Phrase = fn(&Strings) -> &'static str;
 
@@ -73,11 +82,38 @@ impl Link {
     }
 }
 
+/// The listening modes service, seen from the app.
+enum Listening {
+    /// Not wanted, or no headset to use it with yet.
+    Idle,
+    Installing,
+    Following {
+        client: Arc<modes::Client>,
+        /// Of the headset.
+        address: u64,
+        heard: Report,
+        /// Clicked, and given up on at this time.
+        asked: Option<(Mode, Instant)>,
+    },
+    /// Until the user turns the option off and on.
+    Failed,
+}
+
+/// The headset was connected when the Bluetooth adapter changed hands, which cuts every connection. AirPods come back
+/// by themselves only sometimes, so the app helps.
+#[derive(Clone, Copy)]
+struct Comeback {
+    next_try: Instant,
+    until: Instant,
+}
+
 struct App {
     settings: Settings,
     tracker: Tracker,
     headsets: Vec<Headset>,
     link: Link,
+    listening: Listening,
+    comeback: Option<Comeback>,
     /// A short message under the button, until this time.
     notice: Option<(Phrase, Instant)>,
     /// Address of the headset the tracker follows.
@@ -111,6 +147,8 @@ pub fn run() -> Result<()> {
         tracker: Tracker::new(settings.rssi_threshold),
         headsets: Vec::new(),
         link: Link::Unknown,
+        listening: Listening::Idle,
+        comeback: None,
         notice: None,
         followed: None,
         saved: Memory::load(),
@@ -151,7 +189,9 @@ impl App {
     }
 
     fn wait(&self) {
-        let due = [self.link_deadline(), self.notice.map(|(_, until)| until), self.popup.deadline()];
+        let notice = self.notice.map(|(_, until)| until);
+        let comeback = self.comeback.map(|comeback| comeback.next_try);
+        let due = [self.link_deadline(), self.mode_deadline(), comeback, notice, self.popup.deadline()];
         let next = due.into_iter().flatten().fold(self.next_housekeeping, Instant::min);
         let milliseconds = next.saturating_duration_since(Instant::now()).as_millis() as u32 + 1;
         unsafe { MsgWaitForMultipleObjectsEx(None, milliseconds, QS_ALLINPUT, MWMO_INPUTAVAILABLE) };
@@ -164,15 +204,29 @@ impl App {
         }
     }
 
+    fn mode_deadline(&self) -> Option<Instant> {
+        match self.listening {
+            Listening::Following { asked: Some((_, until)), .. } => Some(until),
+            _ => None,
+        }
+    }
+
     fn tick(&mut self) {
         let now = Instant::now();
+        if self.mode_deadline().is_some_and(|until| now >= until) {
+            if let Listening::Following { asked, .. } = &mut self.listening {
+                *asked = None;
+            }
+            self.notify(|s| s.notice_mode_unchanged);
+        }
         if self.link_deadline().is_some_and(|until| now >= until) {
             let was_connecting = matches!(self.link, Link::Connecting(_));
             self.follow_link();
-            if was_connecting && self.link == Link::Disconnected {
+            if was_connecting && self.link == Link::Disconnected && self.comeback.is_none() {
                 self.notify(|s| s.notice_no_response);
             }
         }
+        self.help_comeback(now);
         if self.notice.is_some_and(|(_, until)| now >= until) {
             self.notice = None;
             self.popup.invalidate();
@@ -197,13 +251,18 @@ impl App {
             }
             Msg::ConnectSent(0) if matches!(self.link, Link::Connecting(_)) => {
                 self.link = self.actual_link();
-                self.notify(|s| s.notice_no_endpoint);
+                self.popup.invalidate();
+                if self.comeback.is_none() {
+                    self.notify(|s| s.notice_no_endpoint);
+                }
             }
             Msg::DisconnectSent(0) if matches!(self.link, Link::Disconnecting(_)) => {
                 self.link = self.actual_link();
                 self.popup.invalidate();
             }
             Msg::ConnectSent(_) | Msg::DisconnectSent(_) => {}
+            Msg::ModesInstalled(result) => self.on_modes_installed(result),
+            Msg::Listening(address, report) => self.on_listening(address, report),
             Msg::Window(event) => self.on_window_event(event),
         }
     }
@@ -229,6 +288,10 @@ impl App {
     }
 
     fn perform(&mut self, action: Action) {
+        if action == Action::Primary {
+            // Now the user decides.
+            self.comeback = None;
+        }
         match action {
             Action::Primary => match self.link {
                 Link::Unknown | Link::NotPaired => open("ms-settings:bluetooth"),
@@ -240,6 +303,7 @@ impl App {
             Action::OpenOptions => self.popup.turn_to(Page::Options),
             Action::Back => self.popup.turn_to(Page::Main),
             Action::Flip(switch) => self.flip(switch),
+            Action::SetMode(mode) => self.set_mode(mode),
             Action::SetLanguage(language) => {
                 self.settings.language = language;
                 self.settings.save();
@@ -266,9 +330,159 @@ impl App {
             Switch::Output => &mut settings.auto_switch_output,
             Switch::Pause => &mut settings.pause_on_ear_removal,
             Switch::Startup => return startup::set(!startup::is_enabled()),
+            Switch::ListeningModes => return self.flip_listening_modes(),
         };
         *option = !*option;
         self.settings.save();
+    }
+
+    fn flip_listening_modes(&mut self) {
+        if matches!(self.listening, Listening::Installing) {
+            return;
+        }
+        let on = !self.settings.listening_modes;
+        if on && !modes::setup::is_current() {
+            self.listening = Listening::Installing;
+            thread::spawn(|| post(Msg::ModesInstalled(modes::setup::install())));
+        } else {
+            self.use_listening_modes(on);
+        }
+    }
+
+    fn use_listening_modes(&mut self, on: bool) {
+        self.settings.listening_modes = on;
+        self.settings.save();
+        if matches!(self.listening, Listening::Following { .. }) {
+            self.expect_interruption();
+        }
+        self.listening = Listening::Idle;
+        self.follow_listening();
+        self.popup.invalidate();
+    }
+
+    fn on_modes_installed(&mut self, result: std::result::Result<(), SetupError>) {
+        self.use_listening_modes(result.is_ok());
+        match result {
+            Err(SetupError::Declined) => return,
+            Err(SetupError::Failed(reason)) => {
+                log(format!("Could not install the listening modes: {reason}"));
+                self.notify(|s| s.notice_modes_setup);
+            }
+            Ok(()) => {}
+        }
+        // Windows' question took the focus, which closed the card.
+        self.popup.show(&self.view(), Placement::BottomRight, false, NOTICE_TIME);
+    }
+
+    /// Gets in touch with the service when the option is on and there is a headset for it.
+    fn follow_listening(&mut self) {
+        // While the adapter changes hands Windows can lose sight of the headset. That is no reason to let go of it.
+        let Some(headset) = self.followed.filter(|_| self.settings.listening_modes) else { return };
+        if self.tracker.own().modes().is_empty() {
+            self.listening = Listening::Idle;
+            return;
+        }
+        match self.listening {
+            Listening::Following { address, .. } if address == headset => return,
+            Listening::Installing | Listening::Failed => return,
+            Listening::Idle | Listening::Following { .. } => {}
+        }
+        self.listening = Listening::Following {
+            client: Arc::new(modes::Client::new(headset, move |report| post(Msg::Listening(headset, report)))),
+            address: headset,
+            heard: Report::Starting,
+            asked: None,
+        };
+    }
+
+    fn on_listening(&mut self, headset: u64, report: Report) {
+        let Listening::Following { client, address, heard, asked } = &mut self.listening else { return };
+        if *address != headset {
+            return;
+        }
+        if let Report::Failed(reason) = report {
+            log(format!("Listening modes are not available: {reason}"));
+            self.listening = Listening::Failed;
+            self.expect_interruption();
+        } else {
+            if asked.is_some_and(|(mode, _)| report == Report::Mode(mode)) {
+                *asked = None;
+            }
+            let has_mode = |report: &Report| matches!(report, Report::Mode(_));
+            let is_ready = has_mode(&report) && !has_mode(heard);
+            let is_interrupted = report == Report::Starting;
+            let client = client.clone();
+            *heard = report;
+            if is_ready {
+                self.hide_microphone(&client);
+            }
+            if is_interrupted {
+                self.expect_interruption();
+            }
+        }
+        self.popup.invalidate();
+    }
+
+    /// The service does not carry voice. An app that opens the AirPods microphone would hear nothing, and Windows would
+    /// move the sound to another speaker, for everyone to hear. With the adapter back on its own driver, Windows sees
+    /// the AirPods as another device, whose microphone this does not touch.
+    fn hide_microphone(&self, client: &Arc<modes::Client>) {
+        let Some(name) = self.headset().map(|h| h.name.clone()) else { return };
+        let client = Arc::downgrade(client);
+        thread::spawn(move || {
+            // Windows adds the microphone a few seconds after the connection, and only while it is not hidden yet.
+            for _ in 0..MICROPHONE_ATTEMPTS {
+                // Never after the adapter went back.
+                if client.strong_count() == 0 || audio::hide_microphone(&name) {
+                    return;
+                }
+                thread::sleep(Duration::from_secs(1));
+            }
+        });
+    }
+
+    /// The Bluetooth adapter is about to change hands.
+    fn expect_interruption(&mut self) {
+        if self.link == Link::Connected {
+            let now = Instant::now();
+            self.comeback = Some(Comeback { next_try: now + COMEBACK_START, until: now + COMEBACK_TIMEOUT });
+        }
+    }
+
+    fn help_comeback(&mut self, now: Instant) {
+        let Some(comeback) = &mut self.comeback else { return };
+        if now < comeback.next_try {
+            return;
+        }
+        comeback.next_try = now + COMEBACK_PAUSE;
+        let over = now >= comeback.until;
+        match self.link {
+            Link::Disconnected if !over => self.connect(),
+            Link::Connecting(_) if !over => {}
+            _ => self.comeback = None,
+        }
+    }
+
+    fn set_mode(&mut self, mode: Mode) {
+        if let Listening::Following { client, heard, asked, .. } = &mut self.listening {
+            if asked.is_some() || *heard != Report::Mode(mode) {
+                client.switch(mode);
+                *asked = Some((mode, Instant::now() + MODE_TIMEOUT));
+            }
+        }
+    }
+
+    fn listening_view(&self) -> card::Listening {
+        match &self.listening {
+            Listening::Installing => card::Listening::Installing,
+            _ if self.link != Link::Connected => card::Listening::Hidden,
+            Listening::Idle => card::Listening::Hidden,
+            Listening::Failed => card::Listening::Failed,
+            // Shown at once. It goes back when the headset does not confirm it.
+            Listening::Following { asked: Some((mode, _)), .. } => card::Listening::Mode(*mode),
+            Listening::Following { heard: Report::Mode(mode), .. } => card::Listening::Mode(*mode),
+            Listening::Following { .. } => card::Listening::Waiting,
+        }
     }
 
     fn headset(&self) -> Option<&Headset> {
@@ -289,6 +503,7 @@ impl App {
             }
         }
         self.tracker.set_connected(connected, SystemTime::now());
+        self.follow_listening();
 
         let before = self.link;
         self.follow_link();
@@ -439,7 +654,10 @@ impl App {
                 self.settings.auto_switch_output,
                 self.settings.pause_on_ear_removal,
                 startup::is_enabled(),
+                self.settings.listening_modes || matches!(self.listening, Listening::Installing),
             ],
+            modes: self.tracker.own().modes(),
+            listening: self.listening_view(),
             language,
             headsets: self.headsets.iter().map(row).collect(),
         }
